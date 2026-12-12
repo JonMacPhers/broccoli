@@ -1,4 +1,10 @@
-import { defaultValueCtx, Editor, remarkStringifyOptionsCtx, rootCtx } from "@milkdown/core";
+import {
+  defaultValueCtx,
+  Editor,
+  EditorStatus,
+  remarkStringifyOptionsCtx,
+  rootCtx,
+} from "@milkdown/core";
 import { clipboard } from "@milkdown/plugin-clipboard";
 import { history } from "@milkdown/plugin-history";
 import { listener, listenerConfigCtx, listenerCtx } from "@milkdown/plugin-listener";
@@ -13,12 +19,18 @@ import {
 import { extendListItemSchemaForTask, gfm, taskCheckboxPlugin } from "@milkdown/preset-gfm";
 
 import { t } from "../copy";
+import {
+  cancelImageUploads,
+  type MarkdownImageOptions,
+  markdownImageUpload,
+} from "./markdownImageUpload";
 import { markdownUrl } from "./markdownUrl";
 
 type MarkdownEditorOptions = {
   root: HTMLElement;
   text: string;
   onText: (text: string) => void;
+  images?: MarkdownImageOptions;
 };
 
 /** Creates the Markdown editor on `root`, calling `onText` with the Markdown after each edit. */
@@ -26,6 +38,7 @@ export async function createMarkdownEditor({
   root,
   text,
   onText,
+  images,
 }: MarkdownEditorOptions): Promise<Editor> {
   const editor = Editor.make()
     .config((ctx) => {
@@ -51,6 +64,11 @@ export async function createMarkdownEditor({
     .use(emptyParagraphChildren)
     .use(emptyTaskItemAsPlain);
 
+  if (images) {
+    editor.use(markdownImageUpload(images)).onStatusChange((status) => {
+      if (status === EditorStatus.OnDestroy) cancelImageUploads(editor);
+    });
+  }
   await editor.remove(remarkPreserveEmptyLinePlugin);
   return editor.create();
 }
@@ -60,7 +78,7 @@ export function textToSave(original: string, loaded: string, current: string): s
   return current === loaded ? original : current;
 }
 
-/** An image is a chip with its alt text, so the editor never loads one and paste adds none. */
+/** An image is a chip with its alt text, so the editor never loads an image address. */
 const imageChip = imageSchema.extendSchema((previous) => (ctx) => ({
   ...previous(ctx),
   parseDOM: [],

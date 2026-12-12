@@ -15,6 +15,8 @@ import {
   type PageKind,
   type PagePropsOf,
 } from "./pageCatalog";
+import { mainListProblem } from "./mainListProblem";
+import { MAX_ELEMENTS, nestingProblem } from "./nestingProblem";
 import { childKeysOf, isServerFilledPath } from "./pageState";
 import { tabsProblem } from "./tabsProblem";
 
@@ -50,12 +52,6 @@ type PageActionParams<Action extends PageActionName> = z.infer<(typeof PAGE_ACTI
 
 /** A parsed page, or the first problem that keeps it from rendering. */
 export type PageSpecParse = { spec: PageSpec; problem: null } | { spec: null; problem: string };
-
-/** Most elements a page may hold, to keep pages small. */
-const MAX_ELEMENTS = 100;
-
-/** Most levels of elements from the root down, the root being the first, to keep pages small. */
-const MAX_DEPTH = 8;
 
 /**
  * Reads a page's spec (json-render's flat spec over the page catalog) and checks it renders: known
@@ -287,25 +283,6 @@ function slotProblem(elements: Record<string, PageElement>): string | null {
   return null;
 }
 
-/**
- * Why the elements under the root nest too deep, in a cycle, or show more than the element limit,
- * a child shared by two parents showing twice; null when none. The count stops the walk early.
- */
-function nestingProblem(root: string, elements: Record<string, PageElement>): string | null {
-  let shown = 0;
-  const walk = (key: string, path: readonly string[]): string | null => {
-    if (path.includes(key)) return `element ${key} contains itself.`;
-    if (path.length === MAX_DEPTH) return `nests elements more than ${MAX_DEPTH} deep.`;
-    if (++shown > MAX_ELEMENTS) return `shows more than ${MAX_ELEMENTS} elements.`;
-    for (const child of childKeysOf(elements[key]!)) {
-      const problem = walk(child, [...path, key]);
-      if (problem) return problem;
-    }
-    return null;
-  };
-  return walk(root, []);
-}
-
 /** The first RecordForm outside a Dialog that saves with a button and binds no save: its Save would do nothing. */
 function unboundSaveProblem(elements: Record<string, PageElement>): string | null {
   const inDialogs = new Set(
@@ -328,8 +305,8 @@ function unboundSaveProblem(elements: Record<string, PageElement>): string | nul
 
 /** json-render's own structural check, for any rule of its own the checks above do not repeat. */
 function structuralProblem(spec: PageSpec): string | null {
-  const tabsIssue = tabsProblem(spec.elements);
-  if (tabsIssue) return tabsIssue;
+  const problem = tabsProblem(spec.elements) ?? mainListProblem(spec.elements);
+  if (problem) return problem;
   const issue = validateSpec(spec).issues.find(({ severity }) => severity === "error");
   if (!issue) return null;
   const where = issue.elementKey === undefined ? "" : `element ${issue.elementKey} `;

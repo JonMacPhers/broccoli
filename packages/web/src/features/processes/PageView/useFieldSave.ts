@@ -1,7 +1,8 @@
-import { use, useReducer, useRef } from "react";
+import type { ComponentRenderProps } from "@json-render/react";
+import { use, useLayoutEffect, useReducer, useRef } from "react";
 
 import { type FieldSave, type FieldSaves, nextFieldSaves, reasonUnder } from "./fieldSave";
-import { PageCall, type PageFieldError } from "./pageCall";
+import { PageCall, type PageFieldError, PageFieldWrite } from "./pageCall";
 
 /** A form's fields that save as you go: what each shows of its newest save, and how to save or undo one. */
 export type FieldSaveControls = {
@@ -11,14 +12,14 @@ export type FieldSaveControls = {
   saving: boolean;
   /**
    * Saves `field` by the call `emit` starts, changing the page's title as `change` says, if it does; `describe` words
-   * an error that names the field; `onSaved` runs once the save landed.
+   * an error that names the field; `onSettled` reports whether the save landed.
    */
   start: (
     field: string,
     emit: () => void,
     change: { from: unknown; to: unknown } | undefined,
     describe: (error: PageFieldError) => string,
-    onSaved: () => void,
+    onSettled: (saved: boolean) => void,
   ) => void;
   /** Takes `field`'s refusal away; the caller puts the field's value back. */
   undo: (field: string) => void;
@@ -33,16 +34,14 @@ export function useFieldSave(): FieldSaveControls {
   return {
     saveOf: (field) => saves.get(field) ?? IDLE,
     saving: [...saves.values()].some(({ status }) => status === "saving"),
-    start: (field, emit, change, describe, onSaved) => {
+    start: (field, emit, change, describe, onSettled) => {
       const call = (calls.current.get(field) ?? 0) + 1;
       calls.current.set(field, call);
       dispatch({ type: "started", field, call });
       void callFrom(emit, { toast: false, change }).then((outcome) => {
         if (!outcome) dispatch({ type: "untracked", field, call });
-        else if (outcome.status === "saved") {
-          dispatch({ type: "saved", field, call });
-          onSaved();
-        } else {
+        else if (outcome.status === "saved") dispatch({ type: "saved", field, call });
+        else {
           dispatch({
             type: "refused",
             field,
@@ -50,10 +49,77 @@ export function useFieldSave(): FieldSaveControls {
             reason: reasonUnder(field, outcome, describe),
           });
         }
+        onSettled(outcome?.status === "saved");
       });
     },
     undo: (field) => dispatch({ type: "undone", field }),
   };
+}
+
+/** Supplies the app page's saveField handler with the field for this change event. */
+export function useFieldEmitter(
+  bindings: ComponentRenderProps["element"]["on"],
+  recordType: string,
+  recordId: string | null,
+  emit: () => void,
+) {
+  const write = use(PageFieldWrite);
+  const change = bindings?.change;
+  const savesField = (Array.isArray(change) ? change : [change]).some(
+    (binding) => binding?.action === "saveField",
+  );
+  return (field: string, value: unknown) => {
+    write.current = savesField && recordId ? { recordType, recordId, field, value } : null;
+    try {
+      emit();
+    } finally {
+      write.current = null;
+    }
+  };
+}
+
+// Keep the newest queued change for each field. Markdown checks focus and uploads again before saving.
+export function useQueuedFieldWrites(
+  recordId: string | null,
+  clearSavedDraft: (field: string, value: unknown) => void,
+) {
+  const saving = useRef<{ field: string; value: unknown }>(undefined);
+  const queue = useRef(new Map<string, () => void>());
+  useLayoutEffect(() => {
+    const queued = queue.current;
+    return () => {
+      saving.current = undefined;
+      queued.clear();
+    };
+  }, [recordId]);
+  const queueSave = (
+    field: string,
+    value: unknown,
+    begin: (settle: (saved: boolean) => void) => void,
+    retry: () => void,
+  ) => {
+    if (saving.current) {
+      if (saving.current.field === field && saving.current.value === value) {
+        queue.current.delete(field);
+      } else {
+        queue.current.set(field, retry);
+      }
+      return;
+    }
+    const write = { field, value };
+    saving.current = write;
+    begin((saved) => {
+      if (saving.current !== write) return;
+      saving.current = undefined;
+      if (saved) clearSavedDraft(field, value);
+      for (const [name, next] of queue.current) {
+        queue.current.delete(name);
+        next();
+        if (saving.current) break;
+      }
+    });
+  };
+  return { queueSave, removeSave: (field: string) => queue.current.delete(field) };
 }
 
 const IDLE: FieldSave = { status: "idle" };

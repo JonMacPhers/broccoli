@@ -236,7 +236,7 @@ An app page is a page spec with its own address, shown in the main layout, with 
     "elements": {
       "page": {
         "type": "Page",
-        "props": { "title": { "$state": "/route/asset/title" }, "subtitle": "Asset" },
+        "props": { "title": { "$state": "/route/asset/title" } },
         "slots": { "side": ["details"] },
         "children": ["items"]
       },
@@ -263,15 +263,23 @@ An app page is a page spec with its own address, shown in the main layout, with 
 - `Button.requires` with `{ "recordType", "access": "create" }` shows the button only to a viewer who may add a record of that type.
 - `RecordList.selectionField` writes the picked row's field, such as its name, rather than its id, to `selection`, to build an address.
 - From catalog `^0.1.7`, process and app pages alike: `RecordList.order` `{ "field", "direction" }` sorts on a sortable field; `fold` `{ "title" }` folds the list under its title and row count; `checkField` shows a boolean field as a read-only checkbox before each row. `Progress` shows one record's number field `done` as a share of its number field `total`.
+- From catalog `^0.1.22`, a list's `actions` slot puts Buttons above its rows or below its empty message. A folded list puts them beside its title.
+- Give one list per page `views` or `toolbar: true`. Each of its two to six views can set its own columns and order, and add filters to the list's base filters. On that list, viewers can press a sortable column header to cycle through ascending, descending and the view's order.
+- `toolbar: true` lets viewers filter eligible fields and choose which columns to show when `optionalColumns` is set. On the example asset's item list, the filterable `person` field Assignee accepts a person or **Me**. Members is an optional column. Filters combine with AND. The address holds the open view, sort, filters and shown columns. Opening a different view clears the viewer's choices.
 
 Buttons and rows run two actions, besides the state actions:
 
 - `navigate`, `{ "page": "/assets/:asset", "params": { "asset": { "$state": "/selected/asset" } } }`: opens another app page of the same module, each param encoded into the address. A missing or empty param does nothing.
 - `call`, `{ "name": "acme.example.addAsset", "values": { "name": { "$state": "/form/name" } }, "then": { "navigate": { "page": "/assets/:asset", "params": { "asset": { "$result": "name" } } } } }`: runs a page action with the values; `then.navigate` opens a page after it succeeds, `{ "$result": key }` reading the page action's result. Without `then`, the page reads again and shows the result's `message` as a toast, such as "Asset added"; a result without `message` saves quietly.
 
-A `Dialog` (catalog `^0.1.7`, app pages only) is a form over the page: its children, then Cancel and the Buttons of its `actions` slot. `open` binds the state that shows it, and a Button opens it with `setState`. Closing it in any way puts `form`'s state back as it was when it opened, and a successful `call` from it closes it, so the next one starts empty. Its `open` and `form` states may not hold one another. In `spec.elements`, put the opening Button in `Page`'s `actions` slot and the Dialog last among `Page`'s children:
+A `Dialog` (catalog `^0.1.7`, app pages only) is a form over the page: its children, then Cancel and the Buttons of its `actions` slot. `open` binds the state that shows it, and a Button opens it with `setState`. Closing it in any way puts `form`'s state back as it was when it opened, and a successful `call` from it closes it, so the next one starts empty. Its `open` and `form` states may not hold one another. In `spec.elements`, put the opening Button in the list's `actions` slot and the Dialog last among the page's children:
 
 ```json
+"list": { "type": "RecordList",
+          "props": { "recordType": "acme.example.Asset", "columns": ["name"],
+                     "views": [{ "name": "All assets" }, { "name": "Progress", "columns": ["name", "pointsDone"] }],
+                     "toolbar": true, "optionalColumns": ["pointsTotal"] },
+          "slots": { "actions": ["new"] } },
 "new": { "type": "Button", "props": { "label": "New asset" },
          "on": { "press": { "action": "setState", "params": { "statePath": "/dialog/newAsset", "value": true } } } },
 "newAsset": { "type": "Dialog",
@@ -304,7 +312,7 @@ Write your own update action, bound to `call`, only when a change is not a plain
                                             "points": { "$state": "/edit/points/points" } } } } } }
 ```
 
-An app page's form may also save a `people` field or a `link` field. A `people` field holds several employees: its value is an array of distinct employee ids, empty when nobody, which the page shows as a row per person with a remove button and adds through a people search; it is neither filterable nor sortable, and one history line records each person added or removed. A `link` field holds one other record's id, which the page picks through a search of that record type and shows by its title.
+An app page's form may also save a `people` field or a `link` field. A `people` field holds several employees: its value is an array of distinct employee ids, empty when nobody, which the page shows as a row per person with a remove button and adds through a people search. It is neither filterable nor sortable. One history line records each person added or removed. A `link` field holds one other record's id, which the page picks through a search of that record type and shows by its title.
 
 A `RecordList` with `checkField` and a `checkState` path shows an editable checkbox before each row: a tick writes `{ "id", "value" }` there, then runs `on.check`, so the same page action can save the boolean:
 
@@ -329,7 +337,7 @@ A page action, in `pageActions` by its full name `<module id>.<name>`, is `PageA
 
 - Show no slugs or ids in forms or lists; people pick records by name.
 - Never repeat the title in a label: the page says "Parking space", not "Space label".
-- One main action per page, in the header's actions; other actions are secondary.
+- Put a list's main action beside that list. Put actions for the whole page in the header.
 - Empty parts stay small: give a `RecordList` an `empty` line; `Progress` hides itself at 0.
 - Pick a save mode per form. A Save button when saving starts something (a process, an email, an approval) or the fields only make sense together; saves as you go otherwise. Never add a Button that saves what a form beside it saves as you go.
 - Use only house parts from the catalog; Tabs need two tabs or more.
@@ -459,6 +467,8 @@ recordTypes: {
 ```
 
 Core then owns every attachment path and checks it against the record: listing and downloading need read on the record, adding and deleting need update. A type without the flag refuses every path as if nobody registered it. A type with no editable field never reports update, so nobody can add or delete its files. Because a history line changes the field `attachments`, a type that turns attachments on may not name a field `attachments`: start refuses it.
+
+In web SDK `^0.1.22`, a Markdown field in a `RecordForm` editing an existing record with attachments enabled lets an editor paste, drop or pick a PNG or JPEG. The upload inserts the attachment reference into the Markdown. Deleting that reference leaves the file under Attachments. A React page can give `MarkdownField` the optional `onImage` callback from `useRecordAttachments(...).upload`.
 
 The rules for one file: at most 10 MB; `.pdf`, `.png`, `.jpg`, `.jpeg`, `.heic`, `.docx`, `.xlsx`, `.txt`, `.md`, `.csv` or `.json`, in any case; the MIME type comes from the extension, and the first bytes must match it; an empty file, a name with nothing before its extension and any other extension are refused. The name is cleaned (NFC, no control characters or path separators, at most 255 characters keeping the extension) and is only a label. Each add and delete appends one history line that keeps the file's name; a delete removes the bytes.
 

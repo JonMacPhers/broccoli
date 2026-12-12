@@ -3,10 +3,10 @@ import type { AppPageDeclaration } from "@getbroccoli/sdk/module";
 import { PARKING_BOOKING_TYPE } from "./parkingBookingRecordType";
 import { PARKING_SPACE_TYPE } from "./parkingRecordType";
 
-const CATALOG = "^0.1.21";
+const CATALOG = "^0.1.22";
 
 /**
- * The spaces, narrowed by a tab, each row opening its space; "New space" adds one in a dialog and
+ * The spaces, narrowed by a view, each row opening its space; "New space" adds one in a dialog and
  * opens it.
  */
 const spacesPage: AppPageDeclaration = {
@@ -20,22 +20,33 @@ const spacesPage: AppPageDeclaration = {
       page: {
         type: "Page",
         props: { title: "Parking spaces" },
-        slots: { actions: ["newSpace"] },
         children: ["spaces", "newSpaceDialog"],
       },
-      spaces: { type: "Tabs", props: {}, children: ["allSpaces", "mySpaces"] },
-      allSpaces: {
-        type: "Tab",
-        props: { label: "All spaces" },
-        children: ["allSpaceRows"],
+      spaces: {
+        type: "RecordList",
+        props: {
+          recordType: PARKING_SPACE_TYPE,
+          columns: ["label", "holder"],
+          order: { field: "label", direction: "ASC" },
+          empty: "No parking spaces to show.",
+          views: [
+            { name: "All spaces" },
+            { name: "Mine", filter: [{ field: "holder", isMe: true }] },
+          ],
+          toolbar: true,
+          optionalColumns: ["assignedBy"],
+          selection: { $bindState: "/selected/space" },
+          selectionField: "label",
+        },
+        slots: { actions: ["newSpace"] },
+        on: {
+          select: {
+            action: "navigate",
+            params: { page: "/spaces/:space", params: { space: { $state: "/selected/space" } } },
+          },
+        },
+        children: [],
       },
-      allSpaceRows: spaceRows("No parking spaces yet."),
-      mySpaces: {
-        type: "Tab",
-        props: { label: "Mine", count: true },
-        children: ["mySpaceRows"],
-      },
-      mySpaceRows: spaceRows("You hold no space.", true),
       newSpace: {
         type: "Button",
         props: { label: "New space", variant: "primary" },
@@ -106,7 +117,6 @@ const spacePage: AppPageDeclaration = {
         type: "Page",
         props: {
           title: { $state: "/route/space/title" },
-          subtitle: "Parking space",
           titleField: "label",
         },
         slots: { actions: ["book"], side: ["holder"] },
@@ -209,28 +219,5 @@ const spacePage: AppPageDeclaration = {
     },
   },
 };
-
-/** The spaces as rows, opening their space; `onlyMine` narrows them to the viewer's own. */
-function spaceRows(empty: string, onlyMine = false) {
-  return {
-    type: "RecordList",
-    props: {
-      recordType: PARKING_SPACE_TYPE,
-      columns: ["label", "holder"],
-      order: { field: "label", direction: "ASC" },
-      empty,
-      ...(onlyMine && { filter: [{ field: "holder", isMe: true }] }),
-      selection: { $bindState: "/selected/space" },
-      selectionField: "label",
-    },
-    on: {
-      select: {
-        action: "navigate",
-        params: { page: "/spaces/:space", params: { space: { $state: "/selected/space" } } },
-      },
-    },
-    children: [],
-  };
-}
 
 export const spacesPages = [spacesPage, spacePage];

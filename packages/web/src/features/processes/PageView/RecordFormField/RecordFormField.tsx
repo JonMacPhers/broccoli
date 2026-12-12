@@ -22,6 +22,7 @@ type Props = {
   /** Names the control for its label, one per form and field. */
   id: string;
   field: ListField;
+  attachmentRecord?: { recordType: string; recordId: string };
   value: FormValue;
   /** The page action's refusal of this field's value, which it shows under the field. */
   error?: string;
@@ -34,6 +35,7 @@ type Props = {
   /** A viewer without the record's update right keeps its value and cannot change it. */
   disabled: boolean;
   onChange: (value: FormValue) => void;
+  onImagePendingChange?: (pending: boolean) => void;
   /** A person this form picked, so the field shows their name before the page reads it again. */
   onPersonPicked: (person: PersonOption) => void;
 };
@@ -102,15 +104,27 @@ const CONTROL_OF: Record<ListField["kind"], (props: Props) => ReactNode> = {
         onChange={onChange}
       />
     ),
-  MARKDOWN: ({ id, field, value, error, hint, disabled, onChange }) => (
+  MARKDOWN: ({
+    id,
+    field,
+    value,
+    error,
+    hint,
+    disabled,
+    onChange,
+    onImagePendingChange,
+    attachmentRecord,
+  }) => (
     <MarkdownInput
       id={id}
       field={field}
+      attachmentRecord={attachmentRecord}
       value={value}
       error={error}
       hint={hint}
       disabled={disabled}
       onChange={onChange}
+      onImagePendingChange={onImagePendingChange}
     />
   ),
   BOOLEAN: ({ id, field, value, error, hint, disabled, onChange }) => (

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { gzipSync, gunzipSync } from "node:zlib";
 import { beforeAll } from "vitest";
 import { SDK_VERSION } from "@getbroccoli/sdk/module";
@@ -14,6 +13,7 @@ import {
   storedFileIds,
   uploadLink,
   uploadPackage,
+  WEB_SDK_VERSION,
 } from "#test/support";
 
 let bytes: Buffer<ArrayBuffer>;
@@ -42,13 +42,7 @@ test.for(["non-gzip", "checksum", "missing web", "SDK range", "web SDK range", "
       body = Buffer.from(
         archiveWithManifest(bytes, env.dataDir, web ? { webSdk: "^9.0.0" } : { sdk: "^9.0.0" }),
       );
-      const version = web
-        ? (
-            JSON.parse(
-              readFileSync(new URL("../../../web-sdk/package.json", import.meta.url), "utf8"),
-            ) as { version: string }
-          ).version
-        : SDK_VERSION;
+      const version = web ? WEB_SDK_VERSION : SDK_VERSION;
       error = `This package needs ${web ? "web SDK" : "SDK"} ^9.0.0, but Broccoli runs ${version}.`;
     }
     if (kind === "size") {
@@ -92,7 +86,7 @@ test("stores the exact archive, its manifest requirements and its uploader", asy
       module: "acme.example",
       version: "0.1.0",
       digest,
-      manifest: { sdk: "^0.1.1", webSdk: "^0.1.7", dependsOn: [] },
+      manifest: { sdk: "^0.1.14", webSdk: "^0.1.22", dependsOn: [] },
       fileId: ids[0],
       submittedBy: slotAgent.user.id,
       viaAgentConnection: data.myAgentConnection.id,

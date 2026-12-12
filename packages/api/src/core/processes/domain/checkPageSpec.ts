@@ -17,7 +17,8 @@ import {
   type RecordListProps,
 } from "@getbroccoli/web-sdk/pages";
 
-import { parseRecordListArgs } from "../../records";
+import { MAX_RECORD_PORT_FIELDS, parseRecordListArgs } from "../../records";
+import { saveFieldProblem } from "./saveFieldProblem";
 import { conditionWithToday, usesToday } from "./withToday";
 
 /** A module as a page check reads it: its id, the modules it depends on, and its record types. */
@@ -96,22 +97,6 @@ export function checkPageSpec(
     if (saveReason) return `element ${key} ${saveReason}`;
   }
   return parsed.spec;
-}
-
-/**
- * Why a form that binds `change` to `saveField` cannot save: core needs the record's id, and the
- * type's storage to know the column of each field.
- */
-function saveFieldProblem(element: PageElement, portOf: PortOf): string | null {
-  if (element.type !== "RecordForm") return null;
-  if (element.on?.change?.action !== "saveField") return null;
-  const { recordType, recordId } = element.props;
-  if (recordId === undefined) {
-    return "binds change to saveField, which needs recordId";
-  }
-  return portOf(recordType)?.storage
-    ? null
-    : `runs saveField for record type ${recordType}, which has no storage`;
 }
 
 /** The field the page shows as its title, which a form takes as text and shows as the title instead. */
@@ -261,12 +246,25 @@ function isCustomFieldName(name: string): boolean {
 }
 
 function recordListProblem(
-  { recordType, columns, filter = [], order, checkField, selectionField }: RecordListProps,
+  {
+    recordType,
+    columns,
+    filter,
+    order,
+    checkField,
+    selectionField,
+    optionalColumns,
+    views = [],
+  }: RecordListProps,
   portOf: PortOf,
   canonicalId: CanonicalId,
 ): string | null {
   const columnsProblem =
-    recordFieldsProblem(recordType, columns, portOf) ??
+    recordFieldsProblem(
+      recordType,
+      [...columns, ...(optionalColumns ?? []), ...views.flatMap((view) => view.columns ?? [])],
+      portOf,
+    ) ??
     (checkField === undefined
       ? null
       : kindedFieldProblem(recordType, [checkField], SHOWN_FIELD_KINDS.RecordList, portOf));
@@ -276,6 +274,29 @@ function recordListProblem(
   if (selectionField !== undefined && !fields.has(selectionField)) {
     return `picks field ${selectionField}, which ${recordType} does not describe`;
   }
+  const extraFields = [...(optionalColumns ?? []), selectionField, checkField].filter(
+    (name) => name !== undefined,
+  );
+  const columnSets = views.length ? views.map((view) => view.columns ?? columns) : [columns];
+  if (
+    columnSets.some((shown) => new Set([...shown, ...extraFields]).size > MAX_RECORD_PORT_FIELDS)
+  ) {
+    return `requests more than ${MAX_RECORD_PORT_FIELDS} fields`;
+  }
+  for (const query of [{ filter, order }, ...views]) {
+    const problem = listQueryProblem(recordType, query, port, fields, canonicalId);
+    if (problem) return problem;
+  }
+  return null;
+}
+
+function listQueryProblem(
+  recordType: string,
+  { filter = [], order }: Pick<RecordListProps, "filter" | "order">,
+  port: RecordPort,
+  fields: ReadonlyMap<string, RecordPort["fields"][number]>,
+  canonicalId: CanonicalId,
+): string | null {
   if (order && !fields.get(order.field)?.sortable) {
     return `sorts on field ${order.field}, which ${recordType} does not mark sortable`;
   }

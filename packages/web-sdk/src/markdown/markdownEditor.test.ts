@@ -7,6 +7,7 @@ import { callCommand, getMarkdown } from "@milkdown/utils";
 import { expect, it, onTestFinished, vi } from "vitest";
 
 import { createMarkdownEditor, textToSave } from "./markdownEditor";
+import { uploadImageAtCursor } from "./markdownImageUpload";
 
 it("writes agent-written Markdown in normal form back byte-identical", async () => {
   const agentText = fixture("markdownEditor.fixture.md");
@@ -76,6 +77,110 @@ it("draws an image as a chip with its alt text and loads nothing", async () => {
 
   expect(root.querySelector("img[src]")).toBeNull();
   expect(root.querySelector('span[data-type="image"]')?.textContent).toBe("a");
+});
+
+it("keeps uploads pending until onText receives the final attachment", async () => {
+  const first = Promise.withResolvers<{ id: string }>();
+  const second = Promise.withResolvers<{ id: string }>();
+  const firstId = "00000000-0000-4000-8000-000000000001";
+  const secondId = "00000000-0000-4000-8000-000000000002";
+  let text = "";
+  const pendingAtText = vi.fn<(pending: boolean, text: string) => void>();
+  const images = {
+    uploadOf: () => (file: File) => (file.name === "first.png" ? first.promise : second.promise),
+    showRefusal: () => {},
+    onPendingChange: (pending: boolean) => pendingAtText(pending, text),
+  };
+  const { editor } = await editorOf(
+    "Notes",
+    (value) => {
+      text = value;
+    },
+    images,
+  );
+  for (const name of ["first.png", "second.png"]) {
+    uploadImageAtCursor(editor, new File(["image"], name, { type: "image/png" }));
+  }
+  await vi.waitFor(() => expect(pendingAtText).toHaveBeenLastCalledWith(true, expect.any(String)));
+  first.resolve({ id: firstId });
+  await vi.waitFor(() => expect(text).toContain(`attachment:${firstId}`));
+  expect(pendingAtText).toHaveBeenCalledTimes(1);
+
+  second.resolve({ id: secondId });
+  await vi.waitFor(() =>
+    expect(pendingAtText).toHaveBeenLastCalledWith(
+      false,
+      expect.stringContaining(`attachment:${secondId}`),
+    ),
+  );
+  expect(pendingAtText).toHaveBeenCalledTimes(2);
+});
+
+it("replaces the upload chip with an attachment at the original place after an edit", async () => {
+  const pending = Promise.withResolvers<{ id: string }>();
+  const images = { uploadOf: () => () => pending.promise, showRefusal: () => {} };
+  const { editor, root, view } = await editorOf("Notes", undefined, images);
+  const id = "00000000-0000-4000-8000-000000000001";
+
+  uploadImageAtCursor(editor, new File(["image"], "proof.png", { type: "image/png" }));
+  expect(root.querySelector("[role=status]")?.textContent).toContain("proof.png");
+  expect(editor.action(getMarkdown())).toBe("Notes\n");
+  view.dispatch(view.state.tr.insertText("!", 6));
+  pending.resolve({ id });
+
+  await vi.waitFor(() =>
+    expect(editor.action(getMarkdown())).toBe(`![proof.png](attachment:${id})Notes!\n`),
+  );
+  expect(root.querySelector("[role=status]")).toBeNull();
+});
+
+it("aborts an in-flight image upload when the editor is destroyed", async () => {
+  const started = Promise.withResolvers<AbortSignal>();
+  const pending = Promise.withResolvers<{ refusal: string }>();
+  const showRefusal = vi.fn();
+  const images = {
+    uploadOf: () => (_file: File, signal: AbortSignal) => {
+      started.resolve(signal);
+      return pending.promise;
+    },
+    showRefusal,
+  };
+  const { editor } = await editorOf("Notes", undefined, images);
+  uploadImageAtCursor(editor, new File(["image"], "proof.png", { type: "image/png" }));
+  const signal = await started.promise;
+  expect(signal.aborted).toBe(false);
+
+  const destroyed = editor.destroy();
+  expect(signal.aborted).toBe(true);
+  pending.resolve({ refusal: "Upload cancelled." });
+  await destroyed;
+
+  expect(showRefusal).toHaveBeenCalledExactlyOnceWith(undefined);
+});
+
+it("drops an image queued before the editor is destroyed", async () => {
+  const upload = vi.fn(() => Promise.resolve({ id: "image-id" }));
+  const images = { uploadOf: () => upload, showRefusal: () => {} };
+  const { editor } = await editorOf("Notes", undefined, images);
+  uploadImageAtCursor(editor, new File(["image"], "proof.png", { type: "image/png" }));
+  await editor.destroy();
+
+  expect(upload).not.toHaveBeenCalled();
+});
+
+it("takes away the upload chip and shows the refusal without changing the text", async () => {
+  const showRefusal = vi.fn();
+  const images = {
+    uploadOf: () => () => Promise.resolve({ refusal: "Upload refused." }),
+    showRefusal,
+  };
+  const { editor, root } = await editorOf("Notes", undefined, images);
+
+  uploadImageAtCursor(editor, new File(["image"], "proof.png", { type: "image/png" }));
+
+  await vi.waitFor(() => expect(showRefusal).toHaveBeenLastCalledWith("Upload refused."));
+  expect(root.querySelector("[role=status]")).toBeNull();
+  expect(editor.action(getMarkdown())).toBe("Notes\n");
 });
 
 it("draws a link with an unsafe address without href", async () => {
@@ -158,9 +263,13 @@ function fixture(name: string) {
   return readFileSync(new URL(name, import.meta.url), "utf8");
 }
 
-async function editorOf(text: string, onText: (text: string) => void = () => {}) {
+async function editorOf(
+  text: string,
+  onText: (text: string) => void = () => {},
+  images?: Parameters<typeof createMarkdownEditor>[0]["images"],
+) {
   const root = document.createElement("div");
-  const editor = await createMarkdownEditor({ root, text, onText });
+  const editor = await createMarkdownEditor({ root, text, onText, images });
   onTestFinished(async () => {
     await editor.destroy();
   });
