@@ -23,6 +23,12 @@ export interface RecordFieldsSave {
   values: Readonly<Record<string, unknown>>;
 }
 
+/** One module record to delete. */
+export interface RecordDelete {
+  recordType: RecordType;
+  recordId: string;
+}
+
 /** How the caller may write a record: straight away, only by asking for approval, or not at all. */
 export type WriteMode = "direct" | "request" | "refused";
 
@@ -71,6 +77,14 @@ export interface Records {
    * one UPDATED history line for all of them, then `fieldSaved` once per changed field.
    */
   saveFields(ctx: SecurityContext, tx: Tx, change: RecordFieldsSave): Promise<void>;
+  /**
+   * Deletes one module record inside `tx`. When `readableIds` is registered, `deletableIds`
+   * must include the id. Omitting `deletableIds` denies deletion. Otherwise the delete grant
+   * must cover the record's subject. Missing storage gives INVALID_INPUT. A missing or
+   * unauthorized record, or an agent without write scope, gives FORBIDDEN.
+   * Removes its attachments, keeps its history, and appends one DELETED line with `records.changed`.
+   */
+  delete(ctx: SecurityContext, tx: Tx, target: RecordDelete): Promise<void>;
   /**
    * Stores custom field values on one record inside `tx`, checked: the caller's update grant must
    * reach the record and, through `requireWrite`, each field. Refuses a field the record type does

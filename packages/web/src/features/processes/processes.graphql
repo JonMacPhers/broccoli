@@ -166,12 +166,24 @@ query PageRecord($recordType: ID!, $ids: [ID!]!, $withCreatedBy: Boolean! = fals
     valuesJson
     access {
       canUpdate
+      canDelete
     }
     createdBy @include(if: $withCreatedBy) {
       kind
       userId
       email
       name
+    }
+  }
+}
+
+query PageRecordAccess($recordType: ID!, $ids: [ID!]!) {
+  recordsByIds(recordType: $recordType, ids: $ids, fields: []) {
+    id
+    recordType
+    access {
+      canUpdate
+      canDelete
     }
   }
 }
