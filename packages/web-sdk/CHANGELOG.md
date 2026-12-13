@@ -1,5 +1,19 @@
 # @getbroccoli/web-sdk
 
+## 0.1.29
+
+### Added
+
+- `DataTable` takes an optional `tableId`. The table then shows a Columns menu where each person hides, shows and reorders its columns, and the browser remembers the choice per person.
+
+### Changed
+
+- None.
+
+### What to change in your module
+
+- Nothing.
+
 ## 0.1.28
 
 ### Changed
