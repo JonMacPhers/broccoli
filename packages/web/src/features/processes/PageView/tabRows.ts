@@ -10,11 +10,11 @@ export const TabRows = createContext<{
 } | null>(null);
 
 /** The first list of a tab counts it, using the first page of rows. */
-export function useTabRowCount(rows: number | undefined, more: boolean, main: boolean) {
+export function useTabRowCount(rows: number | undefined, more: boolean, keepsVisible: boolean) {
   const tab = use(TabRows);
   const list = useRef({});
   useEffect(() => tab?.claim(list.current), [tab]);
-  useEffect(() => (main ? tab?.keepVisible() : undefined), [tab, main]);
+  useEffect(() => (keepsVisible ? tab?.keepVisible() : undefined), [tab, keepsVisible]);
   useEffect(() => {
     if (rows !== undefined) tab?.report(list.current, { rows, more });
   }, [tab, rows, more]);

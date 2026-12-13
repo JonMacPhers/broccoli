@@ -1,5 +1,12 @@
 # @getbroccoli/sdk
 
+## 0.1.19
+
+### Added
+
+- `recordConditionSql` applies a parsed record filter to a SQL expression and field kind.
+- The module guide describes `RecordList.filterBar` in catalog `^0.1.27`.
+
 ## 0.1.18
 
 ### Added

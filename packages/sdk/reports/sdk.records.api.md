@@ -261,6 +261,9 @@ export type RecordCondition = {
 };
 
 // @public
+export function recordConditionSql(expression: SQL, kind: FieldKind | undefined, condition: RecordCondition): SQL | undefined;
+
+// @public
 export interface RecordCustomFields {
     builtInFields: readonly FieldDescription[];
     column: AnyPgColumn;

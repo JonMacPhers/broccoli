@@ -1,26 +1,23 @@
-import { useQuery } from "@apollo/client/react";
 import { LockSimple, Tray, WarningCircle } from "@phosphor-icons/react";
 import { type ComponentRenderProps, useBoundProp } from "@json-render/react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
-import { portFilterOf, type RecordListProps } from "@getbroccoli/web-sdk/pages";
+import { type RecordListProps } from "@getbroccoli/web-sdk/pages";
 import { Button, DataTable, type DataTableSort, TableState } from "@getbroccoli/web-sdk/ui";
 import { type ReactNode, useState } from "react";
 
-import { RecordListRowsDocument, RecordListTypeDocument } from "@/__generated__/graphql";
 import { t } from "@/i18n";
 
 import { bulkScopeOf } from "./bulkAction";
 import { FoldHeading } from "./FoldHeading";
 import { foldTitleOf } from "./foldTitleOf";
-import { CREATED_BY, fieldsOf } from "./listField";
-import { listQueryOf, type ListSearch } from "./listQueryOf";
+import { fieldsOf } from "./listField";
 import { RecordListBulkBar, RecordListPageCheck } from "./RecordListBulkBar";
+import { RecordListControls } from "./RecordListControls";
 import { recordListColumns } from "./recordListColumns";
 import { type ListRow, RecordListRows } from "./RecordListRows";
-import { RecordListToolbar } from "./RecordListToolbar";
 import { RowCheck } from "./RowCheck";
 import { useTabRowCount } from "./tabRows";
 import { useLinkedLabels } from "./useLinkedLabels";
+import { useRecordList } from "./useRecordList";
 import { withCreatedBy } from "./usePageRecord";
 import { useRecordListBulk } from "./useRecordListBulk";
 
@@ -60,16 +57,21 @@ export function RecordListPart({
         }
       : undefined;
   const [open, setOpen] = useState(false);
-  const { types, type, query, after, setAfter, changeSearch, records } = useRecordList(
+  const listState = useRecordList(
     element.props,
     Boolean(bindings?.checkState) || changeEvent.bound,
   );
+  const { types, type, query, after, setAfter, changeSearch, records, viewer } = listState;
   const { columns, sort } = query;
   const main = query.hasToolbar || query.views.length > 0;
-  const filtered = query.viewerFilter.length > 0;
+  const hasFilterBar = Boolean(element.props.filterBar && type);
+  const canFilter = viewer.canFilter;
+  const showControls = main || hasFilterBar;
+  const filtered = query.viewerFilter.length > 0 || viewer.chipFilters.length > 0;
   const connection = records.data?.records;
   const more = connection?.pageInfo.hasNextPage ?? false;
-  useTabRowCount(after === null ? connection?.edges.length : undefined, more, main);
+  // The first list of a tab counts it; it reports after each load.
+  useTabRowCount(after === null ? connection?.edges.length : undefined, more, main || canFilter);
   const rows: Row[] | undefined = connection?.edges.map(({ node }) => ({
     id: node.id,
     title: node.title,
@@ -120,7 +122,11 @@ export function RecordListPart({
   const bulk = useRecordListBulk(
     element.props.bulkSelection,
     bindings?.bulkSelection,
-    bulkScopeOf({ recordType: element.props.recordType, filter: query.filter }),
+    bulkScopeOf({
+      recordType: element.props.recordType,
+      filter: query.filter,
+      chips: viewer.chipFilters,
+    }),
     Boolean(notice) || !records.data || records.loading,
   );
   const selecting = bulk && bulk.selectedIds.size > 0;
@@ -135,7 +141,7 @@ export function RecordListPart({
     onFirst: () => setAfter(null),
   };
   const foldedEmpty = fold && !notice && !rows?.length && after === null;
-  const showEmptyFold = foldedEmpty && (query.views.length > 0 || filtered);
+  const showEmptyFold = foldedEmpty && (query.views.length > 0 || filtered || canFilter);
   const showResults = !fold || (foldedEmpty ? showEmptyFold && noRows : open);
   const emptyList = (
     <EmptyRecordList
@@ -190,17 +196,14 @@ export function RecordListPart({
         />
       )}
       {selecting && <RecordListBulkBar bulk={bulk} actions={slots?.bulkActions} />}
-      {!selecting && (main || (!fold && !noRows && slots?.actions)) && (
-        <div hidden={!showResults && !showEmptyFold}>
-          <RecordListToolbar
-            query={query}
-            changeSearch={(patch) => {
-              if (foldedEmpty) setOpen(true);
-              changeSearch(patch);
-            }}
-            actions={!fold && !noRows && slots?.actions}
-          />
-        </div>
+      {!selecting && (showControls || (!fold && !noRows && slots?.actions)) && (
+        <RecordListControls
+          list={listState}
+          hidden={!showResults && !showEmptyFold}
+          filterBar={hasFilterBar}
+          reopen={foldedEmpty ? () => setOpen(true) : undefined}
+          actions={!fold && !noRows && slots?.actions}
+        />
       )}
       {showResults && (noRows ? emptyList : list)}
     </div>
@@ -221,47 +224,6 @@ function EmptyRecordList({ title, actions }: { title: string; actions: ReactNode
       />
     </div>
   );
-}
-
-function useRecordList(props: RecordListProps, withAccess: boolean) {
-  const { recordType, selectionField, checkField } = props;
-  const types = useQuery(RecordListTypeDocument, { fetchPolicy: "cache-first" });
-  const type = types.data?.recordTypes.find((each) => each.recordType === recordType);
-  const search = useSearch({ strict: false });
-  const navigate = useNavigate();
-  const query = listQueryOf(search, props, fieldsOf(type));
-  const { columns, filter, order } = query;
-  // Who created a row is read beside its values, not as one of them.
-  const createdBy = columns.includes(CREATED_BY.name) && fieldsOf(type).includes(CREATED_BY);
-  const queryKey = JSON.stringify([recordType, query.view, columns, filter, order]);
-  const [position, setPosition] = useState({ queryKey, after: null as string | null });
-  const after = position.queryKey === queryKey ? position.after : null;
-  const setAfter = (next: string | null) => setPosition({ queryKey, after: next });
-  if (position.queryKey !== queryKey) setAfter(null);
-  const changeSearch = (patch: ListSearch) =>
-    void navigate({
-      to: ".",
-      search: (previous: Record<string, unknown>) => ({ ...previous, ...patch }),
-      replace: true,
-    });
-  const records = useQuery(RecordListRowsDocument, {
-    variables: {
-      recordType,
-      filter: filter.map(portFilterOf),
-      fields: [
-        ...new Set([...columns, ...[selectionField, checkField].flatMap((name) => name ?? [])]),
-      ].filter((name) => !(name === CREATED_BY.name && createdBy)),
-      order,
-      after,
-      withAccess,
-      withCreatedBy: createdBy,
-    },
-    skip: !type,
-    // Rows hold only the fields asked for: kept out of the cache, two lists of one record type
-    // showing different fields never overwrite each other's values.
-    fetchPolicy: "no-cache",
-  });
-  return { types, type, query, after, setAfter, changeSearch, records };
 }
 
 function nextSortOf(current: DataTableSort | undefined, { key, direction }: DataTableSort) {

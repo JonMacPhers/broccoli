@@ -1,4 +1,5 @@
 import { portFilterOf, type RecordListFilter } from "@getbroccoli/web-sdk/pages";
+import type { FieldFilter } from "@getbroccoli/web-sdk/ui";
 import { createContext } from "react";
 
 /** Clears a list's selection when a call from its bulk actions succeeds. */
@@ -14,10 +15,14 @@ export const BulkDialogs = createContext<Map<string, () => void> | null>(null);
 export function bulkScopeOf({
   recordType,
   filter,
+  chips = [],
 }: {
   recordType: string;
   filter: readonly RecordListFilter[];
+  /** Viewer filter chips, which narrow the list under its own filter. */
+  chips?: readonly FieldFilter[];
 }): string {
   const clauses = filter.map((clause) => JSON.stringify(portFilterOf(clause))).sort();
-  return JSON.stringify([recordType, clauses]);
+  const chipClauses = chips.map((chip) => JSON.stringify(chip)).sort();
+  return JSON.stringify([recordType, clauses, chipClauses]);
 }

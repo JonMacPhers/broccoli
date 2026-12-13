@@ -1,6 +1,6 @@
 // Public values.
 export { LABEL_COLOURS } from "./label";
-export { listRecords } from "./listRecords";
+export { listRecords, recordConditionSql } from "./listRecords";
 export { optionPosition } from "./optionPosition";
 export { parseRecordType, publicRecordType } from "./publicRecordType";
 export { customFieldsColumn, recordCustomFields } from "./recordCustomFields";

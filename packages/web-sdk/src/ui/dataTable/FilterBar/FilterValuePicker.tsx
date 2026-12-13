@@ -1,0 +1,195 @@
+import { type ReactNode } from "react";
+
+import { formatCalendarDate } from "../../../format";
+import { Checkbox } from "../../checkbox";
+import { DatePicker } from "../../date-picker";
+import { Input } from "../../input";
+import { Popover, PopoverContent, PopoverTrigger } from "../../popover";
+import type { FilterChip, FilterField } from "../filterChips";
+import type { FilterBarText, FilterPersonPickerProps } from "./FilterBar";
+
+type Props = {
+  field: FilterField;
+  chip: FilterChip;
+  draft: string;
+  onChange: (value: unknown) => void;
+  text: FilterBarText;
+  renderPersonPicker?: (props: FilterPersonPickerProps) => ReactNode;
+  personLabel?: (id: string) => string | undefined;
+};
+
+export function FilterValuePicker({
+  field,
+  chip,
+  draft,
+  onChange,
+  text,
+  renderPersonPicker,
+  personLabel,
+}: Props) {
+  const { value, operator } = chip;
+  const values: unknown[] = Array.isArray(value) ? value : [];
+  const ids =
+    operator === "isAnyOf" ? values.filter((item): item is string => typeof item === "string") : [];
+  const labels = ids.map((id) => {
+    const option = field.options?.find((item) => item.id === id);
+    return {
+      id,
+      label: option?.label ?? personLabel?.(id) ?? text.unavailable,
+      className: option?.className,
+    };
+  });
+  const format = (scalar: unknown) =>
+    field.kind === "date" && typeof scalar === "string"
+      ? formatCalendarDate(scalar)
+      : inputText(scalar);
+  const shown =
+    operator === "between"
+      ? values.some((bound) => bound != null)
+        ? `${format(values[0]) || text.select} – ${format(values[1]) || text.select}`
+        : text.select
+      : field.kind === "boolean" && value !== null
+        ? value
+          ? text.yes
+          : text.no
+        : format(value);
+  const input = (label: string, scalar: unknown, change: (value: unknown) => void) =>
+    field.kind === "date" ? (
+      <DatePicker
+        value={inputText(scalar)}
+        onChange={(next) => change(next || null)}
+        placeholder={text.select}
+        aria-label={label}
+      />
+    ) : field.kind === "number" ? (
+      <NumberBound label={label} value={scalar} onChange={change} />
+    ) : (
+      <Input
+        value={inputText(scalar)}
+        maxLength={1000}
+        placeholder={label}
+        aria-label={label}
+        onChange={({ currentTarget }) => change(currentTarget.value)}
+      />
+    );
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        className="flex min-w-0 items-center gap-1 truncate border-l border-border px-2 py-1 font-medium hover:bg-muted/40"
+        aria-label={`${field.label}: ${(operator === "isAnyOf" ? labels.map(({ label }) => label).join(", ") : shown) || text.select}`}
+      >
+        {operator === "isAnyOf"
+          ? labels.length
+            ? labels.map(({ id, label, className }, index) => (
+                <span key={id} className="truncate">
+                  <span className={className}>{label}</span>
+                  {index < labels.length - 1 && ", "}
+                </span>
+              ))
+            : text.select
+          : shown || text.select}
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-w-[90vw]" aria-label={field.label}>
+        {field.kind === "choice" ? (
+          <ChoiceOptions options={field.options} ids={ids} onChange={onChange} />
+        ) : field.kind === "person" ? (
+          renderPersonPicker?.({ field, ids, onChange })
+        ) : field.kind === "boolean" ? (
+          <div className="flex gap-2">
+            {[true, false].map((choice) => (
+              <button
+                key={String(choice)}
+                type="button"
+                aria-pressed={value === choice}
+                onClick={() => onChange(choice)}
+                className="rounded-md border px-3 py-1.5 aria-pressed:bg-muted"
+              >
+                {choice ? text.yes : text.no}
+              </button>
+            ))}
+          </div>
+        ) : operator === "between" ? (
+          <>
+            {input(text.from, values[0], (next) => onChange([next, values[1]]))}
+            {input(text.to, values[1], (next) => onChange([values[0], next]))}
+          </>
+        ) : (
+          input(field.label, field.kind === "text" ? draft : value, onChange)
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function NumberBound({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (value: number | null) => void;
+}) {
+  return (
+    <Input
+      type="number"
+      inputMode="decimal"
+      step="any"
+      defaultValue={inputText(value)}
+      placeholder={label}
+      aria-label={label}
+      onBlur={({ currentTarget }) => {
+        if (currentTarget.validity.badInput) {
+          currentTarget.value = inputText(value);
+          return;
+        }
+        const next = currentTarget.value === "" ? null : currentTarget.valueAsNumber;
+        if (next !== (value ?? null)) onChange(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        event.currentTarget.blur();
+      }}
+    />
+  );
+}
+
+function ChoiceOptions({
+  options,
+  ids,
+  onChange,
+}: {
+  options: FilterField["options"];
+  ids: readonly string[];
+  onChange: (ids: string[]) => void;
+}) {
+  return (
+    <div className="max-h-60 overflow-y-auto">
+      {options?.map(({ id, label, className }) => {
+        const selected = ids.includes(id);
+        return (
+          <label
+            key={id}
+            className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 hover:bg-muted"
+          >
+            <Checkbox
+              checked={selected}
+              disabled={ids.length >= 100 && !selected}
+              onCheckedChange={(checked) =>
+                onChange(checked ? [...ids, id] : ids.filter((item) => item !== id))
+              }
+            />
+            <span className={className}>{label}</span>
+          </label>
+        );
+      })}
+    </div>
+  );
+}
+
+function inputText(value: unknown): string {
+  if (typeof value === "string") return value;
+  return typeof value === "number" ? String(value) : "";
+}

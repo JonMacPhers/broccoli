@@ -40,3 +40,9 @@ it("keeps the selection scope across pages, orders, columns and views with the s
 const planned = { field: "status", equals: "planned" } satisfies RecordListFilter;
 const urgent = { field: "reference", contains: "urgent" } satisfies RecordListFilter;
 const jobs = { recordType: "job", filter: [planned, urgent] };
+
+it("changes the selection scope when a viewer filter chip changes", () => {
+  const narrowed = { ...jobs, chips: [{ field: "status", equalsJson: "completed" }] };
+
+  expect(bulkScopeOf(narrowed)).not.toBe(bulkScopeOf(jobs));
+});

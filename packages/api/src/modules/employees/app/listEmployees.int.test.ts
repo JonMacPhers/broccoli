@@ -205,6 +205,23 @@ test("refuses a search longer than 100 characters", async ({ orm }) => {
   );
 });
 
+test("lists the people in either selected department", async ({ orm, seed }) => {
+  const { listEmployees } = employeeServices(orm);
+  const engineering = await seed.department("Engineering");
+  const operations = await seed.department("Operations");
+  const sales = await seed.department("Sales");
+  const ada = await seed.employee({ firstName: "Ada", departmentId: engineering.id });
+  const ben = await seed.employee({ firstName: "Ben", departmentId: operations.id });
+  await seed.employee({ departmentId: sales.id });
+  await seed.employee();
+
+  const page = await listEmployees(OWNER, {
+    filter: { fields: [{ field: "department", inJson: [engineering.id, operations.id] }] },
+  });
+
+  expect(page.edges.map(({ node }) => node.id)).toEqual([ada.id, ben.id]);
+});
+
 test("refuses a cursor issued under another order", async ({ orm, seed }) => {
   const { listEmployees } = employeeServices(orm);
   await seed.employee();

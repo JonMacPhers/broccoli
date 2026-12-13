@@ -1,21 +1,23 @@
 import { TreeStructure } from "@phosphor-icons/react";
-import { Button, TableSearchField } from "@getbroccoli/web-sdk/ui";
+import { MAX_LIST_FILTERS } from "@getbroccoli/web-sdk/pages";
+import {
+  Button,
+  type FilterChip,
+  type FilterField,
+  TableSearchField,
+} from "@getbroccoli/web-sdk/ui";
 
 import { t } from "@/i18n";
 import { SEARCH_MAX_LENGTH } from "@/lib/listPage";
 
-import { type DepartmentColour } from "./departmentColour";
-import { DepartmentFilter } from "./DepartmentFilter";
+import { EmployeeFilterBar } from "./EmployeeFilterBar";
 
 type Props = {
   query: string | undefined;
   onQueryChange: (query: string | undefined) => void;
-  departments: readonly { id: string; name: string }[];
-  /** Whether the departments still load, so the filter doesn't name a saved one unavailable yet. */
-  departmentsLoading: boolean;
-  colourById: ReadonlyMap<string, DepartmentColour>;
-  department: string | undefined;
-  onDepartmentChange: (department: string | undefined) => void;
+  fields: readonly FilterField[];
+  chips: readonly FilterChip[];
+  onFilterChange: (chips: FilterChip[]) => void;
   /** Whether the People data proves the caller may read people, so the chart opens. */
   canOpenChart: boolean;
   onOpenChart: () => void;
@@ -24,15 +26,13 @@ type Props = {
   onRetryCustomFields: () => void;
 };
 
-/** The People list's toolbar: search, the department filter and a retry for missing columns. */
+/** The People list's toolbar: search, field filters and a retry for missing columns. */
 export function PeopleToolbar({
   query,
   onQueryChange,
-  departments,
-  departmentsLoading,
-  colourById,
-  department,
-  onDepartmentChange,
+  fields,
+  chips,
+  onFilterChange,
   canOpenChart,
   onOpenChart,
   customFieldsFailed,
@@ -40,7 +40,12 @@ export function PeopleToolbar({
 }: Props) {
   return (
     <>
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
+      <EmployeeFilterBar
+        fields={fields}
+        chips={chips}
+        onChange={onFilterChange}
+        maxChips={MAX_LIST_FILTERS}
+      >
         <TableSearchField
           query={query}
           onQueryChange={onQueryChange}
@@ -54,14 +59,7 @@ export function PeopleToolbar({
             {t("people.orgChart.open")}
           </Button>
         )}
-        <DepartmentFilter
-          departments={departments}
-          departmentsLoading={departmentsLoading}
-          colourById={colourById}
-          value={department}
-          onChange={onDepartmentChange}
-        />
-      </div>
+      </EmployeeFilterBar>
       {customFieldsFailed && (
         <p role="alert" className="flex items-center gap-2 text-sm text-muted-foreground">
           {t("people.error.customFields")}

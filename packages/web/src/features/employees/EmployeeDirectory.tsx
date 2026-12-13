@@ -1,4 +1,4 @@
-import { useQuery } from "@apollo/client/react";
+import { useQuery, useReactiveVar } from "@apollo/client/react";
 import { UserCircle, WarningCircle } from "@phosphor-icons/react";
 import {
   useNavigate,
@@ -8,19 +8,15 @@ import {
   useSearch,
 } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { Button, DataTable, TableState } from "@getbroccoli/web-sdk/ui";
+import { Button, DataTable, TableState, type FilterChip } from "@getbroccoli/web-sdk/ui";
 
-import {
-  EmployeesDocument,
-  PeopleCustomFieldsDocument,
-  PeopleDepartmentsDocument,
-} from "@/__generated__/graphql";
+import { EmployeesDocument, type EmployeesQueryVariables } from "@/__generated__/graphql";
 import { InviteDialog } from "@/features/invites";
 import { t } from "@/i18n";
 import { useListPage } from "@/lib/listPage";
 
-import { departmentColours } from "./departmentColour";
 import { PeopleToolbar } from "./PeopleToolbar";
+import { employeeListsRevision } from "./cache";
 import {
   isCustomSort,
   toEmployeeListVariables,
@@ -35,10 +31,11 @@ import {
   useEmployeeRows,
 } from "./employeeColumns";
 import { ChangeTermsDialog } from "./ChangeTermsDialog";
-import { NoDepartmentEmployees } from "./NoDepartmentEmployees";
+import { NoFilteredEmployees } from "./NoFilteredEmployees";
 import { NoMatchingEmployees } from "./NoMatchingEmployees";
 import { OrgChart } from "./OrgChart";
 import { PeopleBulkBar } from "./PeopleBulkBar";
+import { usePeopleFilters } from "./usePeopleFilters";
 import { useCustomFieldPeople } from "./useCustomFieldPeople";
 
 /**
@@ -69,23 +66,10 @@ export function EmployeeDirectory() {
   // Only the list's own fields, so a panel's tab doesn't redraw the list.
   const search = useSearch({
     from: "/_authenticated/people",
-    select: ({ q, sort, dir, after, department }) => ({ q, sort, dir, after, department }),
-    structuralSharing: true,
+    select: ({ q, sort, dir, after, filter }) => ({ q, sort, dir, after, filter }),
+    structuralSharing: false,
   });
   const navigate = useNavigate({ from: "/people" });
-  // A selection belongs to the filter it was made under, so another filter starts a new one;
-  // it is kept across pages, so one selection can span them.
-  const filterKey = JSON.stringify([search.q ?? null, search.department ?? null]);
-  const [selection, setSelection] = useState<{
-    filterKey: string;
-    ids: ReadonlySet<string>;
-  }>({ filterKey, ids: NO_IDS });
-  const select = (ids: ReadonlySet<string>) => setSelection({ filterKey, ids });
-  // As the cache holds them now, so a status changed elsewhere shows and a removed person drops out;
-  // a person moved out of the filtered department leaves it too, though the filter has not changed.
-  const selected = useCachedEmployeeRows(
-    selection.filterKey === filterKey ? selection.ids : NO_IDS,
-  ).filter(({ department }) => matchesDepartment(search.department, department?.id));
   const writeSearch = useCallback(
     (patch: Partial<EmployeeListSearch>, replace: boolean) =>
       void navigate({
@@ -96,10 +80,19 @@ export function EmployeeDirectory() {
       }),
     [navigate],
   );
-  const customFields = useQuery(PeopleCustomFieldsDocument);
-  const departments = useQuery(PeopleDepartmentsDocument);
-  // The same colours the chips and the filter use, assigned in department name order.
-  const departmentColourById = departmentColours(departments.data?.departments ?? []);
+  const {
+    customFields,
+    departments,
+    departmentColourById,
+    fields,
+    filter,
+    waitingForFilters,
+    filterError,
+    retryFilters,
+  } = usePeopleFilters(search.filter);
+  const changeFilter = (filter: FilterChip[]) => writeSearch({ filter, after: undefined }, true);
+  const variables = toEmployeeListVariables({ ...search, filter });
+  const { selected, select } = usePeopleSelection(variables.filter);
   const listed = customFields.data?.customFields.filter(({ inList }) => inList);
   const customSort = isCustomSort(search.sort);
   const sortListed = !!listed?.some(({ id }) => id === search.sort);
@@ -111,24 +104,25 @@ export function EmployeeDirectory() {
     if (sortGone) writeSearch({ sort: "name", after: undefined }, true);
   }, [sortGone, writeSearch]);
   const { data, previousData, error, loading, refetch } = useQuery(EmployeesDocument, {
-    variables: toEmployeeListVariables(search),
+    variables,
     // A custom sort waits until the fields say People still shows it.
-    skip: customSort && !sortListed,
+    skip: waitingForFilters || !!filterError || (customSort && !sortListed),
   });
+  const canAct = !!data && !waitingForFilters && !filterError && !error;
   const list = useListPage({
     search,
     writeSearch,
     current: data?.employees,
     previous: previousData?.employees,
     // Without the fields a custom sort can't be shown, so the list offers to try again.
-    error: error ?? (customSort && !sortListed ? customFields.error : undefined),
+    error: filterError ?? error ?? (customSort && !sortListed ? customFields.error : undefined),
   });
   const rows = useEmployeeRows(list.rows);
   // A readable row, or departments read with access, proves the existing people grant, also when a
   // filter leaves the table empty.
   const canOpenChart = (data?.employees.edges.length ?? 0) > 0 || Boolean(departments.data);
   // Until the current query returns, the table shows the previous filter's rows; nobody can act on them.
-  const selectable = data ? selected : [];
+  const selectable = canAct ? selected : [];
   const listedPeople = new Set(listed?.flatMap(({ id, type }) => (type === "PERSON" ? [id] : [])));
   // The names of the people the page's person columns hold, in one read.
   const namesLoading = useCustomFieldPeople(
@@ -146,7 +140,7 @@ export function EmployeeDirectory() {
           ...(canInvite ? [SIGN_IN_COLUMN] : []),
           ...(listed ?? []).map((field) => customFieldColumn(field, namesLoading)),
         ]}
-        selection={employeeSelection(isAdmin, selectable, select, !data)}
+        selection={employeeSelection(isAdmin, selectable, select, !canAct)}
         bulkBar={
           <PeopleBulkBar
             employeeIds={selectable.map(({ id }) => id)}
@@ -168,16 +162,14 @@ export function EmployeeDirectory() {
         }
         sort={list.sort}
         onSortChange={list.changeSort}
-        isLoading={loading}
+        isLoading={loading || waitingForFilters}
         toolbar={
           <PeopleToolbar
             query={search.q}
             onQueryChange={list.changeQuery}
-            departments={departments.data?.departments ?? []}
-            departmentsLoading={departments.loading}
-            colourById={departmentColourById}
-            department={search.department}
-            onDepartmentChange={(department) => writeSearch({ department, after: undefined }, true)}
+            fields={fields}
+            chips={search.filter}
+            onFilterChange={changeFilter}
             canOpenChart={canOpenChart}
             onOpenChart={() => setChartOpenedOn(router.state.location.state.key)}
             customFieldsFailed={!listed && !customSort && !!customFields.error}
@@ -187,18 +179,20 @@ export function EmployeeDirectory() {
         notice={
           list.error
             ? // Only what failed: the list waits for the fields its custom sort needs.
-              errorNotice(() => void (error ? refetch() : customFields.refetch()))
+              errorNotice(
+                filterError
+                  ? retryFilters
+                  : () => void (error ? refetch() : customFields.refetch()),
+              )
             : undefined
         }
         emptyState={
           search.after ? (
             <TableState icon={UserCircle} title={t("people.emptyPage.title")} />
+          ) : variables.filter?.fields ? (
+            <NoFilteredEmployees onClear={() => changeFilter([])} />
           ) : search.q ? (
             <NoMatchingEmployees query={search.q} onClear={() => list.changeQuery(undefined)} />
-          ) : search.department ? (
-            <NoDepartmentEmployees
-              onClear={() => writeSearch({ department: undefined, after: undefined }, true)}
-            />
           ) : (
             <TableState
               icon={UserCircle}
@@ -257,15 +251,17 @@ function errorNotice(retry: () => void) {
 /** Nobody selected, for a selection that belongs to another filter. */
 const NO_IDS: ReadonlySet<string> = new Set();
 
-/** Whether a person's current department passes the filter; ids are lowercase and the URL's may not be. */
-function matchesDepartment(
-  filterDepartmentId: string | undefined,
-  employeeDepartmentId: string | null | undefined,
-): boolean {
-  return (
-    filterDepartmentId === undefined ||
-    employeeDepartmentId?.toLowerCase() === filterDepartmentId.toLowerCase()
+/** Keeps a selection across pages until its filter or list membership changes. */
+function usePeopleSelection(filter: EmployeesQueryVariables["filter"]) {
+  const revision = useReactiveVar(employeeListsRevision);
+  const filterKey = JSON.stringify([filter, filter ? revision : 0]);
+  const [selection, setSelection] = useState({ filterKey, ids: NO_IDS });
+  const select = (ids: ReadonlySet<string>) => setSelection({ filterKey, ids });
+  if (selection.filterKey !== filterKey) select(NO_IDS);
+  const selected = useCachedEmployeeRows(
+    selection.filterKey === filterKey ? selection.ids : NO_IDS,
   );
+  return { selected, select };
 }
 
 /** The table's checkboxes: admins only, and nobody can be picked while another filter's rows show. */

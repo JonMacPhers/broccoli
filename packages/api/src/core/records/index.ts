@@ -34,15 +34,18 @@ export {
   recordProcessActions,
 } from "./app";
 export {
+  assertRecordFilterCount,
   changeReasonSchema,
   checkHistoryCauses,
   checkRecordPorts,
   editableFieldsOf,
   historyCausesOf,
   MAX_RECORD_PORT_FIELDS,
+  MAX_RECORD_PORT_FILTER_VALUES,
   moduleOfRecordType,
   parseChangeReason,
   parseRecordListArgs,
+  type RecordFieldFilterInput,
   permissionObjectOf,
   readableAmong,
   readableChanges,

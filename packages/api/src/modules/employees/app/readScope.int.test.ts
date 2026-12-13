@@ -1,12 +1,13 @@
-import type { Grant } from "@getbroccoli/sdk/security";
-
 import {
   employeeServices,
   expect,
   OWNER,
+  READ_MANAGERS,
+  READ_REPORTS,
+  READ_SELF,
+  reportingLine,
   signedIn,
   test,
-  type TestSeed,
   WEBP,
 } from "#test/support";
 
@@ -301,34 +302,3 @@ test("deleting a manager returns only readable report history while storing ever
     },
   ]);
 });
-
-async function reportingLine(seed: TestSeed) {
-  const boss = await seed.employee({ firstName: "Boss" });
-  const mia = await seed.employee({ firstName: "Mia" });
-  const ann = await seed.employee({ firstName: "Ann" });
-  const leo = await seed.employee({ firstName: "Leo" });
-  await seed.employee({ firstName: "Zed" });
-  await seed.manager(mia.id, boss.id);
-  await seed.manager(ann.id, mia.id);
-  await seed.manager(leo.id, ann.id);
-  return { boss, mia, ann, leo };
-}
-
-const READ_SELF: Grant = {
-  key: "employee.read.self",
-  object: "employee",
-  actions: ["read"],
-  scope: "self",
-};
-const READ_REPORTS: Grant = {
-  key: "employee.read.reports",
-  object: "employee",
-  actions: ["read"],
-  scope: "all_reports",
-};
-const READ_MANAGERS: Grant = {
-  key: "employee.read.managers",
-  object: "employee",
-  actions: ["read"],
-  scope: "managers",
-};

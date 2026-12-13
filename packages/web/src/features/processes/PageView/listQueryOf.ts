@@ -10,7 +10,7 @@ import { viewerFilterOf, type ViewerFilterField } from "./viewerFilterOf";
 
 type List = Pick<
   RecordListProps,
-  "columns" | "filter" | "order" | "optionalColumns" | "toolbar" | "views"
+  "columns" | "filter" | "order" | "optionalColumns" | "toolbar" | "views" | "filterBar"
 >;
 type Field = ViewerFilterField & { sortable: boolean };
 export type ListSearch = {
@@ -33,6 +33,7 @@ export function listQueryOf<F extends Field>(search: RawSearch, list: List, fiel
   const baseFilter = [...(list.filter ?? []), ...(selected?.filter ?? [])];
   const defaultOrder = selected?.order ?? list.order;
   const hasToolbar = Boolean(list.toolbar);
+  const hasToolbarFilters = hasToolbar && !list.filterBar;
   const hasColumnMenu = hasToolbar && Boolean(list.optionalColumns?.length);
   const availableColumns = [...new Set([...defaultColumns, ...(list.optionalColumns ?? [])])];
   const allowedFields = availableColumns.flatMap(
@@ -40,16 +41,14 @@ export function listQueryOf<F extends Field>(search: RawSearch, list: List, fiel
   );
   const filterSlots = Math.max(0, MAX_LIST_FILTERS - baseFilter.length);
   const viewerFilter =
-    hasToolbar && Array.isArray(search.filter)
+    hasToolbarFilters && Array.isArray(search.filter)
       ? viewerFilterOf(search.filter, allowedFields).slice(0, filterSlots)
       : [];
-  const columns = hasColumnMenu
-    ? columnsOf(
-        search.columns,
-        allowedFields.map(({ name }) => name),
-        defaultColumns,
-      )
-    : defaultColumns;
+  const columns = columnsOf(
+    hasColumnMenu ? search.columns : undefined,
+    allowedFields.map(({ name }) => name),
+    defaultColumns,
+  );
   const sort = hasToolbar || views.length ? sortOf(search.sort, allowedFields) : undefined;
   const order = sort
     ? {
@@ -61,6 +60,7 @@ export function listQueryOf<F extends Field>(search: RawSearch, list: List, fiel
     views,
     view,
     hasToolbar,
+    hasToolbarFilters,
     hasColumnMenu,
     allowedFields,
     defaultColumns,

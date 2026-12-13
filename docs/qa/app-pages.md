@@ -102,3 +102,12 @@ On the same stack, at 1440 and 390 px.
 - [ ] Use Columns to add Members and hide other columns. The last visible column cannot be hidden. Reload to check the shown columns. Changing view clears filters, sort and column choices, and takes the list back to its first page.
 - [ ] At 390 px, the controls wrap and the list fits. A folded list with rows puts its action next to its title and a folded list without rows stays hidden.
 - [ ] Open a page with tabs and check the active underline and any tab counts. On an asset page the read-only side values share the edit rows' label alignment and show as plain text. A `RecordDetail` in the main column still shows its card.
+
+## Viewer filter chips
+
+- [ ] Set `filterBar: true` on an Item `RecordList` with a list filter excluding Done and an active view with its own filter and at least two pages. Start on page two. Pick Planned from Choice values and confirm the list returns to page one with only Planned items from the view. Add Assignee and check both chips apply. Link, Markdown and multi-person fields stay out of Fields.
+- [ ] On a numeric chip type `1.01` and press Enter. The field keeps the decimal while typing and the applied chip shows `1.01`.
+- [ ] Filter to zero rows and use Clear to restore the results constrained by the list and active view. Reload with a chip active and confirm the viewer's chips clear.
+- [ ] With 19 author and active-view conditions, add one chip and check that Filter… is disabled. Change the view and check that the chip clears. On a page without `filterBar`, check the existing toolbar and URL filters.
+- [ ] Start with a folded list on an empty view, switch to a populated view, and check that its controls and rows stay visible.
+- [ ] At 390 px, add several chips and open a value picker with the keyboard. Check that the chips wrap and Clear stays reachable.
