@@ -91,7 +91,7 @@ export function FilterCommand({ fields, text, canAdd, onAdd, search: find, views
             {term && (
               <CommandGroup heading={text.values}>
                 {offered.flatMap((field) =>
-                  (field.kind === "choice" ? (field.options ?? []) : [])
+                  (field.kind === "choice" || field.kind === "labels" ? (field.options ?? []) : [])
                     .filter(({ label }) => matches(label))
                     .map((option) => (
                       <CommandItem

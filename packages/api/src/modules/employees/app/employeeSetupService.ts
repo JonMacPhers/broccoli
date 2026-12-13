@@ -16,6 +16,7 @@ import {
 import type { HistoryAppend } from "@getbroccoli/sdk/records";
 
 import { createOwnerService } from "../../../core/instance";
+import type { SamplePerson } from "../../../core/sandboxes";
 import { createRecordHistoryService } from "../../../core/records";
 import { permissionProfilesRepository } from "../../../core/security";
 import type { RasterImage } from "../../../utils";
@@ -95,13 +96,14 @@ export interface EmployeeSetupService {
   ) => Promise<ReadonlyMap<string, string> | null>;
   /**
    * Gives every demo employee without a user a credentialless one, so a sandbox can sign in as
-   * any demo person; `emailOf` makes each user's address from its id.
+   * any demo person, and returns the people their new users sign in as; `emailOf` makes each
+   * user's address from its id.
    */
   linkDemoPeopleToUsers: (
     ctx: SecurityContext,
     tx: Tx,
     emailOf: (userId: string) => string,
-  ) => Promise<void>;
+  ) => Promise<{ id: string; email: string }[]>;
   /**
    * Gives the named profiles to the demo people among these grants who have a user, skipping every
    * other grant, and records each change in the person's history in `tx`.
@@ -113,7 +115,7 @@ export interface EmployeeSetupService {
     definitions: ProfileDefinitions,
   ) => Promise<void>;
   /** Resolves a credentialless demo person's name in the sandbox's own transaction. */
-  findSandboxSampleUserId: (ctx: SecurityContext, tx: Tx, name: string) => Promise<string | null>;
+  findSandboxSampleUserId: (ctx: SecurityContext, tx: Tx, name: string) => Promise<SamplePerson>;
   /** Whether the instance holds demo employees, such as when setup leaves the demo. */
   hasDemoEmployees: (ctx: SecurityContext, db: Orm | Tx) => Promise<boolean>;
   /** The emails among these that an employee already has, so an import adds no one with them. */
@@ -205,13 +207,12 @@ export function createEmployeeSetupService(): EmployeeSetupService {
     },
     async linkDemoPeopleToUsers(ctx, tx, emailOf) {
       ctx.requireSystem();
-      await employeeRepository(tx).linkNewUsersToDemo(emailOf);
+      return employeeRepository(tx).linkNewUsersToDemo(emailOf);
     },
     giveDemoProfiles: giveDemoProfilesToPeople,
     async findSandboxSampleUserId(ctx, tx, name) {
       ctx.requireSystem();
-      const owner = await owners.readOwner(tx);
-      return owner ? findSandboxSampleUserId(tx, name, owner.userId) : null;
+      return findSandboxSampleUserId(tx, name, (await owners.readOwner(tx))?.userId ?? null);
     },
     hasDemoEmployees(ctx, db) {
       ctx.requireSetupAccess("MANAGE_WORKSPACE");

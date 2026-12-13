@@ -8,6 +8,7 @@ import {
   MAX_READOUT_RESPONSE_BYTES,
   READOUT_TIMEOUT_MS,
   sandboxCookiePrefix,
+  sandboxPersonRefused,
   SANDBOX_PERSON_REFUSED_STATUS,
 } from "../domain";
 import { readBody, requestBody } from "../helpers";
@@ -37,14 +38,9 @@ export async function relayGraphql(
   },
 ): Promise<{ status: number; body: unknown }> {
   try {
-    const incoming = AbortSignal.any([signal, AbortSignal.timeout(READOUT_TIMEOUT_MS)]);
-    const { body } = await readBody(request, MAX_GRAPHQL_RELAY_REQUEST_BYTES, { signal: incoming });
-    const input = graphqlRelayRequest.parse(JSON.parse(body.toString("utf8")));
-    const { ticket, deadlineAt, ...operation } = input;
-    const remaining = deadlineAt - Date.now();
-    if (remaining <= 0 || remaining > READOUT_TIMEOUT_MS) return refused(503);
-    const deadline = AbortSignal.timeout(remaining);
-    const relaySignal = AbortSignal.any([signal, child.signal, deadline]);
+    const call = await readCall(request, child, signal);
+    if (!call) return refused(503);
+    const { ticket, operation, deadlineAt, relaySignal } = call;
     const requireServing = () => {
       if (!isServed() || !child.isReady() || child.signal.aborted) throw new RunUnavailable(404);
       if (Date.now() >= deadlineAt) throw new RunUnavailable(503);
@@ -54,6 +50,7 @@ export async function relayGraphql(
     await requireReady(run, requireServing, relaySignal);
     const exchange = await exchangeTicket(child, ticket, relaySignal);
     if (exchange.status === 401) return refused(SANDBOX_PERSON_REFUSED_STATUS);
+    if (exchange.status === SANDBOX_PERSON_REFUSED_STATUS) return nameRefused(exchange.body);
     const cookie =
       exchange.status === 303 ? sessionCookie(exchange.cookies, run.runId, child) : null;
     if (!cookie) return refused(502);
@@ -73,6 +70,23 @@ export async function relayGraphql(
   } catch (error) {
     return refused(error instanceof RunUnavailable ? error.status : 503);
   }
+}
+
+/** The bounded request's operation and ticket, with the time its caller allows; null once past. */
+async function readCall(request: IncomingMessage, child: GraphqlChild, signal: AbortSignal) {
+  const incoming = AbortSignal.any([signal, AbortSignal.timeout(READOUT_TIMEOUT_MS)]);
+  const { body } = await readBody(request, MAX_GRAPHQL_RELAY_REQUEST_BYTES, { signal: incoming });
+  const { ticket, deadlineAt, ...operation } = graphqlRelayRequest.parse(
+    JSON.parse(body.toString("utf8")),
+  );
+  const remaining = deadlineAt - Date.now();
+  if (remaining <= 0 || remaining > READOUT_TIMEOUT_MS) return null;
+  return {
+    ticket,
+    operation,
+    deadlineAt,
+    relaySignal: AbortSignal.any([signal, child.signal, AbortSignal.timeout(remaining)]),
+  };
 }
 
 function encodeReply(body: Buffer): Buffer {
@@ -106,7 +120,6 @@ function exchangeTicket(child: GraphqlChild, ticket: string, signal: AbortSignal
     {
       signal,
       maxBytes: MAX_READOUT_PAGE_BYTES,
-      discard: true,
     },
   );
 }
@@ -119,12 +132,10 @@ function postToChild(
     signal,
     cookie,
     maxBytes,
-    discard,
   }: {
     signal: AbortSignal;
     cookie?: string;
     maxBytes: number;
-    discard?: boolean;
   },
 ) {
   return requestBody(
@@ -141,7 +152,7 @@ function postToChild(
       },
       signal,
     },
-    { payload: JSON.stringify(body), maxBytes, discard },
+    { payload: JSON.stringify(body), maxBytes },
   );
 }
 
@@ -171,4 +182,20 @@ function isGraphqlReply({
 
 function refused(status: number) {
   return { status, body: {} };
+}
+
+/**
+ * The child's refusal for a ticket naming nobody, reduced to its fixed reason: the words live in
+ * live's own code and name the person the caller asked about, never a sandbox's text.
+ */
+function nameRefused(body: Buffer) {
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(body);
+    return {
+      status: SANDBOX_PERSON_REFUSED_STATUS,
+      body: sandboxPersonRefused.parse(JSON.parse(text)),
+    };
+  } catch {
+    return refused(502);
+  }
 }

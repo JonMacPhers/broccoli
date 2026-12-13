@@ -1,5 +1,16 @@
 # @getbroccoli/sdk
 
+## 0.1.23
+
+### Added
+
+- `ilike` from Drizzle's query builders, for a search that `containsPattern` turns into a literal match.
+- A sandbox's demo company holds one admin, Nadia Hussain, the People Partner, so an agent can check a screen, flow or operation only admins can use before asking for review.
+
+### What to change in your module
+
+- A record port with its own list method may search titles with `ilike(table.title, containsPattern(text))`.
+
 ## 0.1.22
 
 ### Changed

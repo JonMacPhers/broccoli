@@ -16,6 +16,8 @@ type Props = {
   children?: ReactNode;
   renderPersonPicker?: (props: FilterPersonPickerProps) => ReactNode;
   personLabel?: (id: string) => string | undefined;
+  /** The picker of a link field's records, which the app searches; without one the bar offers no links. */
+  renderLinkPicker?: (props: FilterLinkPickerProps) => ReactNode;
   /** Offers to find the typed text, such as in names; an active query shows as a chip. */
   search?: FilterBarSearch;
   /** Saved views the field offers under a heading. */
@@ -35,10 +37,14 @@ export function FilterBar({
   children,
   renderPersonPicker,
   personLabel,
+  renderLinkPicker,
   search,
   views,
 }: Props) {
-  const offered = renderPersonPicker ? fields : fields.filter(({ kind }) => kind !== "person");
+  const offered = fields.filter(
+    ({ kind }) =>
+      (kind !== "person" || renderPersonPicker) && (kind !== "link" || renderLinkPicker),
+  );
   const { keys, remove } = useChipKeys(chips.length);
   return (
     <>
@@ -80,6 +86,7 @@ export function FilterBar({
               text={text}
               renderPersonPicker={renderPersonPicker}
               personLabel={personLabel}
+              renderLinkPicker={renderLinkPicker}
             />
           ))}
           <Button
@@ -163,3 +170,6 @@ export type FilterPersonPickerProps = {
   ids: readonly string[];
   onChange: (ids: string[]) => void;
 };
+
+/** What a link field's picker gets: the field, with its `to` record type, the picked ids and their change. */
+export type FilterLinkPickerProps = FilterPersonPickerProps;

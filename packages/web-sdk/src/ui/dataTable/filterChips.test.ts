@@ -13,6 +13,10 @@ import {
   withOperator,
 } from "./filterChips";
 
+/** A linked record's id, which a chip keeps whatever its cached title. */
+const LAPTOP = "4b7d2b90-8a2e-4a1e-8a7c-2f6f6c0f2b1d";
+const PROJECTOR = "6a1f8e40-3c1b-4c4e-9a4d-9f19b3a3d0a1";
+
 it.each<{ kind: FilterKind; operators: FilterOperator[] }>([
   { kind: "text", operators: ["contains", "isEmpty", "isNotEmpty"] },
   { kind: "number", operators: ["atLeast", "atMost", "between", "is", "isEmpty", "isNotEmpty"] },
@@ -20,6 +24,8 @@ it.each<{ kind: FilterKind; operators: FilterOperator[] }>([
   { kind: "boolean", operators: ["is"] },
   { kind: "choice", operators: ["isAnyOf", "isEmpty", "isNotEmpty"] },
   { kind: "person", operators: ["isAnyOf", "isMe", "isEmpty", "isNotEmpty"] },
+  { kind: "labels", operators: ["isAnyOf"] },
+  { kind: "link", operators: ["isAnyOf", "isEmpty", "isNotEmpty"] },
 ])("offers the operators for $kind in order", ({ kind, operators }) => {
   expect(operatorsOf(kind)).toEqual(operators);
 });
@@ -31,6 +37,8 @@ it.each<{ kind: FilterKind; operator: FilterOperator; value: unknown }>([
   { kind: "boolean", operator: "is", value: null },
   { kind: "choice", operator: "isAnyOf", value: [] },
   { kind: "person", operator: "isAnyOf", value: [] },
+  { kind: "labels", operator: "isAnyOf", value: [] },
+  { kind: "link", operator: "isAnyOf", value: [] },
 ])("starts a $kind chip with $operator and an empty value", ({ kind, operator, value }) => {
   const field = { name: "field", label: "Field", kind };
 
@@ -98,6 +106,12 @@ it("marks a chip unavailable when its field is unknown", () => {
   expect(isAvailable(chip, fields)).toBe(false);
 });
 
+it("sends a labels chip as one condition on the labels field, which the port filters as its labels argument", () => {
+  const chip: FilterChip = { field: "labels", operator: "isAnyOf", value: ["bug", "urgent"] };
+
+  expect(fieldFilterOf(chip)).toEqual({ field: "labels", inJson: ["bug", "urgent"] });
+});
+
 it("filters by a declared choice with an empty string ID", () => {
   const field: FilterField = {
     name: "assignment",
@@ -109,6 +123,46 @@ it("filters by a declared choice with an empty string ID", () => {
 
   expect(isAvailable(chip, [field])).toBe(true);
   expect(fieldFilterOf(chip)).toEqual({ field: field.name, inJson: [""] });
+});
+
+it.each([
+  { name: "available when every label exists", value: ["bug"], available: true },
+  { name: "unavailable when a label is gone", value: ["bug", "gone"], available: false },
+])("marks a labels chip $name", ({ value, available }) => {
+  const chip = { field: "labels", operator: "isAnyOf", value } satisfies FilterChip;
+  const fields: FilterField[] = [
+    {
+      name: "labels",
+      label: "Labels",
+      kind: "labels",
+      options: [{ id: "bug", label: "Bug" }],
+    },
+  ];
+
+  expect(isAvailable(chip, fields)).toBe(available);
+});
+
+it.each([
+  { name: "keeps a link chip's ids while their titles refresh", options: [] },
+  {
+    name: "keeps a link chip's ids while only some of their titles are cached",
+    options: [{ id: LAPTOP, label: "A laptop" }],
+  },
+])("$name", ({ options }) => {
+  const value = [LAPTOP, PROJECTOR];
+  const chip = { field: "asset", operator: "isAnyOf", value } satisfies FilterChip;
+  const fields: FilterField[] = [
+    {
+      name: "asset",
+      label: "Asset",
+      kind: "link",
+      to: "acme.example.Asset",
+      options,
+    },
+  ];
+
+  expect(isAvailable(chip, fields)).toBe(true);
+  expect(fieldFilterOf(chip)).toEqual({ field: "asset", inJson: value });
 });
 
 it.each([

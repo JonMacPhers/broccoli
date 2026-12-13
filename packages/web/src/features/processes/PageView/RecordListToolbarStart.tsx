@@ -3,6 +3,7 @@ import { TableViews } from "@getbroccoli/web-sdk/ui";
 import { EmployeeFilterBar } from "@/features/employees";
 import { t } from "@/i18n";
 
+import { LinkFilterPicker } from "./LinkFilterPicker";
 import { ListFilterChips } from "./ListFilterChips";
 import { ListFilterPicker } from "./ListFilterPicker";
 import type { RecordListToolbarProps } from "./recordListToolbar";
@@ -28,6 +29,7 @@ export function RecordListToolbarStart({
           chips={viewer.chips}
           onChange={viewer.setChips}
           maxChips={filterSlots}
+          renderLinkPicker={(picker) => <LinkFilterPicker {...picker} />}
           search={
             title && viewer.chips.length < filterSlots
               ? {

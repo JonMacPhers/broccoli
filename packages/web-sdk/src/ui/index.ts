@@ -28,6 +28,7 @@ export {
   FilterBar,
   type FilterBarSearch,
   type FilterBarText,
+  type FilterLinkPickerProps,
   type FilterBarViews,
   SortMenu,
   TableToolbar,
