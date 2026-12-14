@@ -68,7 +68,13 @@ export async function startServer(
     dependencies: ModuleDependencies,
     releaseStartup?: SupervisedReleaseStartup,
   ) => Modules | Promise<Modules>,
-  { clock = () => new Date(), slots, supervisedJobs, afterStop }: StartOptions = {},
+  {
+    clock = () => new Date(),
+    slots,
+    supervisedJobs,
+    afterStop,
+    recordFailedStart,
+  }: StartOptions = {},
 ): Promise<RunningServer> {
   if (supervisedJobs && env.deployment.mode === "sandbox") {
     throw new Error("Supervised jobs require live, not a sandbox.");
@@ -205,9 +211,12 @@ export async function startServer(
       coreRoutes,
       webShell,
       sandbox: mode === "sandbox",
-      requestReleaseStop: stop,
+      requestStop: stop,
     });
   } catch (error) {
+    await recordFailedStart?.(database.orm, error).catch(() => {
+      logger.error({ reason: "FAILED_START_NOT_RECORDED" }, "Startup failure not recorded");
+    });
     const stopStartup = () => stopStartupResources(database, jobRunner, owner);
     return stopFailedStart(error, releaseStartup, stopStartup);
   }

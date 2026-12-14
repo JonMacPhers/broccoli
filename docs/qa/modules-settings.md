@@ -1,0 +1,37 @@
+# QA: Settings › Modules
+
+A manual check that an admin turns optional modules off and on, that a module that stopped working shows why, and that others cannot switch modules, against the Docker image. Under `pnpm dev` a switch stops the API until a source file changes, since `tsx watch` does not restart a process that exits; save any file to start it again.
+
+## Set up
+
+1. Start the image as in [QA setup](setup.md) and choose "Demo data", then "Explore the demo"; you are the demo's owner.
+2. Count time off requests with psql, to compare after the switches.
+
+## As the owner, at 1280×800
+
+- [ ] Settings' System menu has **Modules**. It lists Time off with a **Built-in** pill, its Needs and an on switch; under the table: "People, Tasks and Settings are always on."
+- [ ] Flip Time off's switch: "Turn off Time off?" with "It disappears for everyone. Its data is kept. Broccoli pauses for about a minute." Cancel leaves it on.
+- [ ] Turn it off: the toast "Broccoli is restarting…", and the app answers again within about a minute. The app menu and Settings have no Time off, `/time-off` shows not found, and `{ enabledModules { id } }` has no `timeOff`. The request count is unchanged.
+- [ ] Turn it on again: after the restart Time off is back with the same requests.
+- [ ] With a module package that needs Time off on live, turn Time off off: "Time off is needed. <Module> needs it. Turn off <Module> first." in the dialog, and nothing restarts.
+
+## A module that stopped working
+
+1. Publish a module with a database migration in Studio, as in [QA: sandboxes](sandboxes.md) "Previewing and publishing in Studio".
+2. In psql, empty its migration journal so its migration runs again and fails: `delete from drizzle."__<module>_migrations";` (name the table as `\dt drizzle.*` lists it).
+3. `docker compose restart broccoli`.
+
+- [ ] The first start fails and records the module; Compose starts Broccoli again, and it starts without the module.
+- [ ] Its row shows **Stopped working** and **See why** instead of a switch.
+- [ ] See why: "<Module> stopped working", "Its data update failed.", **Try again** and **Update in Studio**. An admin who is not the owner sees no Update in Studio.
+- [ ] Settings › Studio › Published shows **Stopped working** and "An update to its data failed" on that module.
+- [ ] Mailpit has one "<Module> stopped working" email to the owner with a link to Settings › Modules; a later restart sends no second one.
+- [ ] Try again, confirm: Broccoli restarts, tries the module again and shows it stopped working again.
+
+## At 390×844
+
+- [ ] Each row shows its name, its Needs line under it and its switch or See why; the dialogs fit the screen.
+
+## As an employee without the admin profile
+
+- [ ] Settings has no Modules, `/settings/modules` shows not found, and `{ optionalModules { moduleId } }` is refused.

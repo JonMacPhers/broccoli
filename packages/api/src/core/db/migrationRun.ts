@@ -8,6 +8,7 @@ import pg from "pg";
 
 import { type JournalCount, MigrationFailed, sqlStateOf } from "./migrationFailure";
 import { readJournalEntries, readLineage } from "./migrationLineage";
+import { anyModuleOff } from "./moduleOffJournals";
 import {
   type FreshMigrationJournal,
   MIGRATIONS_SCHEMA,
@@ -220,7 +221,7 @@ async function requireInstalledModuleJournals(
     select tablename from pg_catalog.pg_tables where schemaname = ${MIGRATIONS_SCHEMA}
   `);
   const missing = rows.find(({ tablename }) => !owned.has(tablename));
-  if (missing) {
+  if (missing && !(await anyModuleOff(db))) {
     throw new MigrationFailed({
       journal: missing.tablename,
       moduleId: undefined,

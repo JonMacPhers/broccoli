@@ -11,6 +11,7 @@ import {
   type ModuleOptionsService,
   parseModuleOptionDeclarations,
 } from "../core/moduleOptions";
+import { ModuleDefinitionInvalid, moduleProblem } from "../utils";
 import { createPackageDemoFill, type PackageDemoFillService } from "./demo";
 import { createEmployeeSetupService } from "./employees";
 import type { OptionalModule, OptionalModuleDependencies } from "./optionalModule";
@@ -41,7 +42,7 @@ export function createOptionalModules(
     const options = moduleOptions.readerOf(definition.id);
     created.set(
       definition.id,
-      definition.create({ ...shared, options, ...Object.fromEntries(providers) }),
+      createModule(definition, { ...shared, options, ...Object.fromEntries(providers) }),
     );
   }
   const declarations = parseModuleOptionDeclarations(
@@ -71,6 +72,19 @@ export function createOptionalModules(
     profileDefinitions,
   });
   return { created, moduleOptions, packageDemo };
+}
+
+/** Names the module whose `create` throws, so a package that throws goes off as stopped working. */
+function createModule(
+  definition: OptionalModule["definition"],
+  dependencies: Parameters<OptionalModule["definition"]["create"]>[0],
+): ModuleContribution {
+  try {
+    return definition.create(dependencies);
+  } catch (error) {
+    if (error instanceof ModuleDefinitionInvalid) throw error;
+    throw moduleProblem(definition.id, "could not be created", { cause: error });
+  }
 }
 
 /**

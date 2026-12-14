@@ -31,7 +31,7 @@ import { createTestDatabase } from "./testDatabases";
 import { connectDatabase } from "../../src/core/db";
 import { WRITE_SCOPES, seedAgentConnection } from "./seedAgentConnection";
 import { emptyEmployeeDirectory, SYSTEM } from "./testSecurityContext";
-import { migrationPackage } from "./migrationPackage";
+import { migrationPackage, type PackageCandidate } from "./migrationPackage";
 import { fileStorage, owners } from "./statelessServices";
 import { TEST_SECRET_BOX } from "./testSecretBox";
 import { connectAgent, registerAgentClient } from "./agentClient";
@@ -210,7 +210,7 @@ export async function nextSandboxRun(orm: Orm, runId: string) {
 
 export async function storedCandidate(
   live: SandboxLive,
-  candidate = migrationPackage("acme.example"),
+  candidate: PackageCandidate = migrationPackage("acme.example"),
   viaAgentConnection = live.agent.agentConnection!.id,
 ) {
   const { orm } = live.dependencies;
@@ -226,7 +226,7 @@ export async function storedCandidate(
     digest,
     module: moduleId,
     version,
-    manifest: { sdk: "^0.1.0", webSdk: "^0.1.4", dependsOn: [] },
+    manifest: candidate.manifest ?? { sdk: "^0.1.0", webSdk: "^0.1.4", dependsOn: [] },
     submittedBy: live.owner.user!.userId,
     viaAgentConnection,
     submittedAt: new Date("2026-01-01T00:00:00Z"),

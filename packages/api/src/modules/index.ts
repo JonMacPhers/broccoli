@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { readSdl } from "@getbroccoli/sdk/graphql";
+import type { Tx } from "@getbroccoli/sdk/db";
 import type { ModuleDependencies, ModuleParts } from "@getbroccoli/sdk/module";
 import {
   type ProfileDefinitions,
@@ -8,13 +9,20 @@ import {
 } from "@getbroccoli/sdk/security";
 import type { RecordTypeRegistration } from "@getbroccoli/sdk/records";
 
-import { createAiSettingsService } from "../core/instance";
+import { createAiSettingsService, createOwnerService } from "../core/instance";
 import { type CustomFields, customFieldsManifest } from "../core/customFields";
 import { SANDBOX_JOURNAL } from "../core/db";
 import { findPendingJobValues } from "../core/jobs";
 import { createLabelService, labelsManifest, withLabels } from "../core/labels";
 import type { BuiltInModuleManifest, Modules } from "../core/moduleManifest";
+import {
+  type CatalogueModule,
+  createModuleOffService,
+  moduleOffManifest,
+  stoppedModuleEmailsJob,
+} from "../core/moduleOff";
 import { moduleOptionsManifest } from "../core/moduleOptions";
+import { SANDBOX_REVIEW_RECORD_TYPE } from "../core/sandboxes";
 import {
   APPROVAL_TRIGGERING_EVENTS,
   approvalsModule,
@@ -109,6 +117,9 @@ export type { OptionalModule, OptionalModuleDependencies };
 export { createOptionalModules };
 
 // Both setup services hold no dependency; a workspace reset and the sandbox lookup use them.
+/** Task subjects that are no module's record type, so turning a module off never hides them. */
+const CORE_TASK_SUBJECTS = new Set([SANDBOX_REVIEW_RECORD_TYPE, "user", "public_visitor"]);
+
 const setup = { employee: createEmployeeSetupService(), document: createDocumentSetupService() };
 
 /** Every module of the API, each given only the dependencies it uses. */
@@ -131,7 +142,12 @@ export function createModules(core: ModuleDependencies, settings: ModuleSettings
   }).readEmployeeNamesByUserIds;
   // Processes are built below, so a task reads its run's outcome only once the start has made them.
   const outcomeLabels: ReadOutcomeLabels = (db, taskId) => processes.readOutcomeLabels(db, taskId);
-  const tasks = createTaskService({ ...core, outcomeLabels });
+  const tasks = createTaskService({
+    ...core,
+    outcomeLabels,
+    isRecordTypeComposed: (recordType) =>
+      Object.hasOwn(allRecordTypes, recordType) || CORE_TASK_SUBJECTS.has(recordType),
+  });
   // Built below, once the start has the app pages and the record types they open; a task reads it
   // only once the start finished.
   let readTaskApprovalRecords: ReadTaskApprovalRecords = () =>
@@ -199,18 +215,17 @@ export function createModules(core: ModuleDependencies, settings: ModuleSettings
     ...optionalModules.flatMap((module) => (module.recordTypes ? [module.recordTypes] : [])),
   ]);
   // Fails the start on a malformed declaration; `loadDeclarations` checks them against stored ones.
+  // Built below, as processes read the record types with their custom fields.
+  const fieldsInUse = async (tx: Tx) => [
+    ...(await processes.fieldsInUse(tx)),
+    ...moduleProcessFieldUses(checkedProcesses, actions),
+  ];
   const customFields = createCustomFieldsWithProfileHistory({
     ...core,
     employees,
     recordTypes,
     modules: [...created].map(([id, { fields }]) => ({ id, fields })),
-    // Built below, as processes read the record types with their custom fields.
-    processes: {
-      fieldsInUse: async (tx) => [
-        ...(await processes.fieldsInUse(tx)),
-        ...moduleProcessFieldUses(checkedProcesses, actions),
-      ],
-    },
+    processes: { fieldsInUse },
   });
   // After the declarations parse, so a grant names fields already known to be well formed.
   const { profiles, operations } = moduleProfiles(created, customFields.grantableFields());
@@ -367,6 +382,37 @@ export function createModules(core: ModuleDependencies, settings: ModuleSettings
     approvalsModule({ logger: core.logger, approvals }),
     customFieldsManifest(customFields),
     moduleOptionsManifest(core.orm, moduleOptions),
+    // A sandbox runs every module its build has; only live turns them off.
+    ...(deployment.mode === "sandbox"
+      ? []
+      : [
+          moduleOffManifest(
+            createModuleOffService({
+              ...core,
+              catalogue: catalogueOf(settings),
+              processesUsingFieldsOf: async (tx, moduleId) => {
+                const fields = new Set(
+                  customFields
+                    .grantableFields()
+                    .flatMap(({ id, module }) => (module === moduleId ? [id] : [])),
+                );
+                return (await fieldsInUse(tx))
+                  .filter((use) =>
+                    [...use.dateFields, ...use.employeeFields, ...use.customFields].some((id) =>
+                      fields.has(id),
+                    ),
+                  )
+                  .map(({ processKey }) => processKey);
+              },
+            }),
+            stoppedModuleEmailsJob({
+              ...core,
+              readOwnerEmail: async () =>
+                (await createOwnerService().readOwner(core.orm))?.email ?? null,
+              readMailer: () => mail.mailSettings.readMailer(system),
+            }),
+          ),
+        ]),
   ];
   const allRecordTypes = allRecordTypesOf(manifests, customFields, core.orm);
   const labels = createLabelService({ ...core, recordTypes: allRecordTypes });
@@ -427,4 +473,16 @@ export function createModules(core: ModuleDependencies, settings: ModuleSettings
       },
     }),
   };
+}
+
+/** The catalogue `settings` names, or one built from the modules it runs. */
+function catalogueOf({ catalogue, modules }: ModuleSettings): readonly CatalogueModule[] {
+  return (
+    catalogue ??
+    modules.map(({ definition, web }) => ({
+      moduleId: definition.id,
+      origin: web ? "agent_built_module" : "built_in_module",
+      dependsOn: definition.dependsOn,
+    }))
+  );
 }
