@@ -1,4 +1,5 @@
 import { TableViews } from "@getbroccoli/web-sdk/ui";
+import type { ReactNode } from "react";
 
 import { EmployeeFilterBar } from "@/features/employees";
 import { t } from "@/i18n";
@@ -13,12 +14,17 @@ export function RecordListToolbarStart({
   list: { query, changeSearch, viewer },
   filterBar,
   titleField,
-}: RecordListToolbarProps) {
+  trailing,
+}: RecordListToolbarProps & { trailing?: ReactNode }) {
   const { views, view, hasToolbarFilters, viewerFilter, filterSlots, allowedFields } = query;
-  const changeView = (slug: string) => {
-    if (slug !== view)
-      changeSearch({ view: slug, sort: undefined, filter: undefined, columns: undefined });
-  };
+  const changeView = (slug: string) =>
+    changeSearch({
+      view: slug,
+      sort: undefined,
+      filter: undefined,
+      columns: undefined,
+      chips: undefined,
+    });
   const title = viewer.chipFields.find(({ name, kind }) => name === titleField && kind === "text");
   return (
     <>
@@ -48,6 +54,7 @@ export function RecordListToolbarStart({
               ? { views, onChange: changeView, heading: t("processes.list.savedViews") }
               : undefined
           }
+          trailing={trailing}
         />
       )}
       {hasToolbarFilters && (
@@ -57,6 +64,7 @@ export function RecordListToolbarStart({
           onAdd={(condition) => changeSearch({ filter: [...viewerFilter, condition] })}
         />
       )}
+      {!filterBar && trailing}
       {viewerFilter.length > 0 && (
         <div className="order-last basis-full">
           <ListFilterChips

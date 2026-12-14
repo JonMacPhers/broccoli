@@ -22,6 +22,11 @@ type Props = {
   search?: FilterBarSearch;
   /** Saved views the field offers under a heading. */
   views?: FilterBarViews;
+  /**
+   * The toolbar's actions, so the chips row keeps them beside the chips instead of on a row of its
+   * own; with no chips they sit at the end of the field's row. Below `lg` they take that row.
+   */
+  trailing?: ReactNode;
 };
 
 /**
@@ -40,6 +45,7 @@ export function FilterBar({
   renderLinkPicker,
   search,
   views,
+  trailing,
 }: Props) {
   const offered = fields.filter(
     ({ kind }) =>
@@ -57,49 +63,55 @@ export function FilterBar({
         search={search}
         views={views}
       />
-      {(chips.length > 0 || search?.query) && (
-        <div className="order-last flex basis-full flex-wrap items-center gap-1.5">
-          {search?.query && (
-            <span className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/40 pr-1 pl-2.5 text-xs">
-              “{search.query}”
-              <Button
-                variant="ghost"
-                size="icon-xs"
-                aria-label={text.remove(text.search)}
-                onClick={() => search.onFind(undefined)}
-              >
-                <X aria-hidden />
-              </Button>
-            </span>
-          )}
-          {chips.map((chip, index) => (
-            <FilterChipControl
-              key={`${chip.field}:${keys[index]}`}
-              chip={chip}
-              field={offered.find(({ name }) => name === chip.field)}
-              available={isAvailable(chip, offered)}
-              onChange={(next) => onChange(chips.map((item, i) => (i === index ? next : item)))}
-              onRemove={() => {
-                remove(index);
-                onChange(chips.filter((_, i) => i !== index));
+      {chips.length > 0 || search?.query ? (
+        <div className="order-last flex basis-full flex-wrap items-center gap-x-1.5 gap-y-1">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+            {search?.query && (
+              <span className="inline-flex h-7 items-center gap-1 rounded-full border border-border bg-muted/40 pr-1 pl-2.5 text-xs">
+                “{search.query}”
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label={text.remove(text.search)}
+                  onClick={() => search.onFind(undefined)}
+                >
+                  <X aria-hidden />
+                </Button>
+              </span>
+            )}
+            {chips.map((chip, index) => (
+              <FilterChipControl
+                key={`${chip.field}:${keys[index]}`}
+                chip={chip}
+                field={offered.find(({ name }) => name === chip.field)}
+                available={isAvailable(chip, offered)}
+                onChange={(next) => onChange(chips.map((item, i) => (i === index ? next : item)))}
+                onRemove={() => {
+                  remove(index);
+                  onChange(chips.filter((_, i) => i !== index));
+                }}
+                text={text}
+                renderPersonPicker={renderPersonPicker}
+                personLabel={personLabel}
+                renderLinkPicker={renderLinkPicker}
+              />
+            ))}
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onChange([]);
+                if (search?.query) search.onFind(undefined);
               }}
-              text={text}
-              renderPersonPicker={renderPersonPicker}
-              personLabel={personLabel}
-              renderLinkPicker={renderLinkPicker}
-            />
-          ))}
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              onChange([]);
-              if (search?.query) search.onFind(undefined);
-            }}
-          >
-            {text.clear}
-          </Button>
+            >
+              {text.clear}
+            </Button>
+          </div>
+          {/* A narrow list keeps its chips whole, so their actions take a line of their own. */}
+          {trailing && <div className="flex w-full lg:w-auto">{trailing}</div>}
         </div>
+      ) : (
+        trailing
       )}
     </>
   );

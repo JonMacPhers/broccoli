@@ -1,14 +1,13 @@
 import { usePayloadMutation } from "@getbroccoli/web-sdk/data";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@getbroccoli/web-sdk/ui";
-import { use, useId, useState } from "react";
+import { use, useState } from "react";
 import { toast } from "sonner";
 
 import { SaveRecordFieldOfManyDocument } from "@/__generated__/graphql";
 import { t } from "@/i18n";
 
-import { BulkActionsDisabled } from "./bulkAction";
-import type { ListField } from "./listField";
-import { type FormValue, RecordFormField } from "./RecordFormField";
+import { BulkActionsDisabled } from "../bulkAction";
+import type { ListField } from "../listField";
+import { SetFieldMenu } from "./SetFieldMenu";
 
 type Props = {
   recordType: string;
@@ -102,59 +101,4 @@ export function BulkSetFields({ recordType, fields, selectedIds, onChanged, refr
       onSet={(value) => void apply(field.name, value)}
     />
   ));
-}
-
-type SetFieldMenuProps = {
-  field: ListField;
-  disabled: boolean;
-  onSet: (value: FormValue) => void;
-};
-
-function SetFieldMenu({ field, disabled, onSet }: SetFieldMenuProps) {
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        disabled={disabled}
-        render={<Button type="button" variant="outline" size="sm" />}
-      >
-        {t("processes.list.bulkSet.set", { field: field.label })}
-      </PopoverTrigger>
-      <PopoverContent align="start" className="w-64">
-        {field.kind === "BOOLEAN" ? (
-          <div className="flex gap-2">
-            {[true, false].map((value) => (
-              <Button
-                key={String(value)}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  setOpen(false);
-                  onSet(value);
-                }}
-              >
-                {t(value ? "processes.list.bulkSet.check" : "processes.list.bulkSet.uncheck")}
-              </Button>
-            ))}
-          </div>
-        ) : (
-          <RecordFormField
-            id={id}
-            field={field}
-            value={null}
-            shown={(personId) => personId}
-            personOf={() => undefined}
-            disabled={false}
-            onChange={(value) => {
-              setOpen(false);
-              onSet(value);
-            }}
-            onPersonPicked={() => {}}
-          />
-        )}
-      </PopoverContent>
-    </Popover>
-  );
 }

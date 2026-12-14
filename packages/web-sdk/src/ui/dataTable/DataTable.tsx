@@ -53,8 +53,12 @@ interface DataTableProps<Row, SortKey extends string> {
   notice?: ReactNode;
   /** True while rows load; rows already shown stay, dimmed. */
   isLoading?: boolean;
-  /** The left side of the toolbar, such as views and the filter field; it may wrap chips onto a second line. */
-  toolbar?: ReactNode;
+  /**
+   * The left side of the toolbar, such as views and the filter field; it may wrap chips onto a
+   * second line. A function takes the toolbar's right side, so its chips keep those actions beside
+   * them.
+   */
+  toolbar?: ReactNode | ((actions: ReactNode) => ReactNode);
   /** The right side of the toolbar, before Columns, such as a Sort menu. */
   toolbarEnd?: ReactNode;
   /** Items of the toolbar's "…" menu after Reset columns, such as Reset view. */
@@ -114,6 +118,8 @@ export function DataTable<Row, SortKey extends string>({
       ? arranged.slice(1).map(({ id, visible }) => ({ id, visible, header: byId.get(id)!.header }))
       : undefined;
   const [collapsedGroups, setCollapsedGroups] = useState<ReadonlySet<string>>(new Set());
+  // The pinned column's edge line marks it only while the rows are scrolled sideways.
+  const [scrolled, setScrolled] = useState(false);
   const placeholder = notice ?? (rows?.length === 0 ? emptyState : undefined);
   const comfortable = density === "comfortable";
   // The pager shows only when there is another page to move to.
@@ -152,7 +158,10 @@ export function DataTable<Row, SortKey extends string>({
         columns={chosen}
         onColumnsChange={save}
       />
-      <div className="subtle-scrollbar max-h-[70vh] overflow-auto">
+      <div
+        className="subtle-scrollbar max-h-[70vh] overflow-auto"
+        onScroll={(event) => setScrolled(event.currentTarget.scrollLeft > 0)}
+      >
         <table
           aria-busy={isLoading}
           className={cn("w-full", comfortable ? "text-sm" : "text-[12.5px]")}
@@ -183,7 +192,7 @@ export function DataTable<Row, SortKey extends string>({
                   onSortChange={onSortChange}
                   className={cn(
                     index === 0 && PINNED_COLUMN,
-                    index === 0 && !comfortable && PINNED_EDGE,
+                    index === 0 && !comfortable && scrolled && PINNED_EDGE,
                     column.className,
                   )}
                 />
@@ -215,6 +224,7 @@ export function DataTable<Row, SortKey extends string>({
                       row={row}
                       columns={columns}
                       comfortable={comfortable}
+                      pinnedEdge={scrolled}
                       onRowClick={onRowClick}
                       leading={
                         selection && (

@@ -38,6 +38,7 @@ export {
   fieldFilterOf,
   filterChipSchema,
   isAvailable,
+  isOffered,
   newChip,
   operatorsOf,
   withOperator,
@@ -47,7 +48,7 @@ export {
   type FilterKind,
   type FilterOperator,
 } from "./dataTable";
-export { DatePicker } from "./date-picker";
+export { CalendarDayPicker, DatePicker } from "./date-picker";
 export {
   Dialog,
   DialogClose,

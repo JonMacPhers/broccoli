@@ -1,5 +1,59 @@
 # @getbroccoli/web-sdk
 
+## 0.1.35
+
+### Added
+
+- None.
+
+### Changed
+
+- A table's first column keeps its normal right padding beside a row's checkbox, so its header fits, and shows its edge line only while the rows are scrolled sideways.
+- `FilterBar` wraps a chip's text instead of cutting it, and on a narrow list gives its `trailing` actions a row of their own, so a chip and Clear stay on one line.
+- `BulkBar` keeps Clear on the count's row on a narrow screen.
+
+### What to change in your module
+
+- None.
+
+## 0.1.34
+
+### Added
+
+- `DatePicker` takes `format`, how the chosen date reads on its button, and `clearLabel`, which shows a Clear button under the calendar that empties the value and closes it.
+- `CalendarDayPicker` is the calendar of a `YYYY-MM-DD` value, for a part that opens a day without a field button, such as a bulk "Set <field>".
+- `FilterBar` takes `trailing`, the toolbar's actions, which it keeps at the end of its chip row instead of letting them take a row of their own.
+
+### Changed
+
+- `TableToolbar` and `DataTable`'s `toolbar` take a function that receives the actions, so a toolbar whose chips wrap keeps Sort, Columns and the "…" menu beside the chips.
+- The page catalog says a bulk "Set <field>" opens its values for one click, that a labels cell changes in place and follows the record's update right rather than a storage column, and that a label is created from the picker with a colour of its own.
+
+### What to change in your module
+
+- A date field clears from inside its calendar now: drop any clear button you drew beside `DatePicker` and pass `clearLabel` to name it.
+- If you build a toolbar with `FilterBar`, give `TableToolbar` a `start` function that passes the actions to `FilterBar`'s `trailing`, so a wrapping chip row keeps them on its line.
+
+## 0.1.33
+
+### Added
+
+- None.
+
+### Changed
+
+- `TableViews` reports a pick of the open view too, so a caller puts back what that view sets.
+- A page spec allows one list whose views, toolbar or filter bar uses the page address: chips live in the address, as views and sort do, so a page with a second such list is refused.
+- A view's filter holds fixed values: a condition that reads the page's state is refused, because a chip would freeze that value into the address.
+- Segmented `TabsTab`s carry their side padding, so a label no longer touches its pill's edge.
+- The page catalog's `RecordList` text says a view's conditions on chip fields show as its chips, that a chip row lives in the page address and comes back on the next visit.
+
+### What to change in your module
+
+- If a page has more than one list with `filterBar: true`, keep one: their chips would share one address. Split the page, or drop the filter bar on the other list.
+- If you render `TableViews` yourself, its `onChange` also fires for the open view; ignore a pick equal to `active` when it must not repeat.
+- Move a view's condition that reads the page's state, such as `{ "$state": "/me" }`, to the list's own `filter`, where it stays hidden from the chips; use `isMe` for the viewer.
+
 ## 0.1.32
 
 ### Added

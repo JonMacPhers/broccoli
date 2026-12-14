@@ -1,10 +1,11 @@
 import type { ComponentRenderProps } from "@json-render/react";
 import type { RecordListProps } from "@getbroccoli/web-sdk/pages";
-import type { DataTableColumn } from "@getbroccoli/web-sdk/ui";
+import { cn, type DataTableColumn } from "@getbroccoli/web-sdk/ui";
 import type { ReactNode } from "react";
 
 import { EditableCell } from "./EditableCell";
 import { FieldValue } from "./FieldValue";
+import { RecordLabelPicker } from "./RecordLabelPicker";
 import { CELL_EDIT_KINDS, type ListField } from "./listField";
 import { PickButton } from "./PickButton";
 import type { ListRow } from "./RecordListRows";
@@ -38,8 +39,31 @@ export function recordListColumns({
     sortKey: main && field.sortable ? field.name : undefined,
     cell: (row) => {
       // The first cell of a list that picks rows stays the keyboard's way to pick one.
+      const pickable = !(index === 0 && pick);
+      // Labels change through their own save, which checks the record's update right rather than a
+      // field's, so a list whose cells save at all shows them as the button that opens their picker.
+      if (field.kind === "LABELS" && pickable && changeEvent.bound && row.canUpdate) {
+        const value = row.values[field.name];
+        const labelIds = Array.isArray(value) ? value.map(String) : [];
+        return (
+          // An empty cell shows nothing until the row is hovered or the cell has the keyboard.
+          <div
+            className={cn(
+              "min-w-32",
+              labelIds.length === 0 &&
+                "opacity-0 transition-opacity group-hover/row:opacity-100 focus-within:opacity-100",
+            )}
+          >
+            <RecordLabelPicker
+              record={{ recordType: element.props.recordType, recordId: row.id }}
+              labelIds={labelIds}
+              canChange
+            />
+          </div>
+        );
+      }
       const editable =
-        !(index === 0 && pick) &&
+        pickable &&
         changeEvent.bound &&
         CELL_EDIT_KINDS.has(field.kind) &&
         field.name !== titleField &&
@@ -68,6 +92,6 @@ export function recordListColumns({
     },
   }));
   return check
-    ? [{ id: "$check", header: "", className: "w-10", cell: check }, ...fieldColumns]
+    ? [{ id: "$check", header: "", className: "w-10 pr-0", cell: check }, ...fieldColumns]
     : fieldColumns;
 }
